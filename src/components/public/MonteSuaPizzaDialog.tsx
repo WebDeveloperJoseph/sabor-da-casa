@@ -44,7 +44,12 @@ type Props = {
   onOpenChange: (open: boolean) => void;
   pizzas: (Prato & { tamanhos: PratoTamanho[] })[];
   bordasExtras: Array<{ id: number; nome: string; preco: number }>;
-  bebidas: Array<{ id: number; nome: string; preco: number }>;
+  bebidas: Array<{
+    id: number;
+    nome: string;
+    preco: number;
+    imagem?: string | null;
+  }>;
 };
 
 const TAMANHOS = [
@@ -257,6 +262,8 @@ export function MonteSuaPizzaDialog({
       pratoId: 999,
       nome: "Pizza de 2 sabores",
       preco: precoPizza,
+      imagem:
+        pizzas.find((p) => p.id === saboresSelecionados[0])?.imagem ?? null,
       tamanho: tamanhoSelecionado,
       observacoes: obs,
       adicionais: adicionaisEscolhidos,
@@ -271,6 +278,7 @@ export function MonteSuaPizzaDialog({
           pratoId: bebida.id,
           nome: bebida.nome,
           preco: bebida.preco,
+          imagem: bebida.imagem ?? null,
         },
         bebida.quantidade,
       );

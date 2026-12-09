@@ -29,6 +29,7 @@ export type UpsellItem = {
   id: number;
   nome: string;
   preco: number;
+  imagem?: string | null;
 };
 
 export type Settings = {
@@ -65,6 +66,7 @@ type CartContextType = {
   total: number;
   settings: Settings;
   upsellBebidas: UpsellItem[];
+  pratoImagens: Record<number, string>;
   lastAddTick: number;
 };
 
@@ -93,10 +95,12 @@ export function CartProvider({
   children,
   settings,
   upsellBebidas = [],
+  pratoImagens = {},
 }: {
   children: React.ReactNode;
   settings: Settings;
   upsellBebidas?: UpsellItem[];
+  pratoImagens?: Record<number, string>;
 }) {
   const [items, setItems] = useState<CartItem[]>([]);
   const [lastAddTick, setLastAddTick] = useState(0);
@@ -250,6 +254,7 @@ export function CartProvider({
     total,
     settings,
     upsellBebidas,
+    pratoImagens,
     lastAddTick,
   };
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;

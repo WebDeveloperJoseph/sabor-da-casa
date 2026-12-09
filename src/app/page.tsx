@@ -18,7 +18,12 @@ type IngredienteTag = {
 type PrecoLike = number | string;
 type TamanhoType = { tamanho: string; preco: number };
 type BordaExtraOption = { id: number; nome: string; preco: number };
-type BebidaOption = { id: number; nome: string; preco: number };
+type BebidaOption = {
+  id: number;
+  nome: string;
+  preco: number;
+  imagem?: string | null;
+};
 type PratoWithIngred = {
   id: number;
   nome: string;
@@ -127,6 +132,7 @@ export default async function Home() {
         id: prato.id,
         nome: prato.nome,
         preco: Number(prato.preco),
+        imagem: prato.imagem,
       }));
 
     const cfg = await prisma.configuracao.findFirst();
@@ -219,8 +225,21 @@ export default async function Home() {
     openStart >= 0 && minutesNow >= openStart && minutesNow <= openEnd;
   void avaliacoesDestaque;
 
+  const pratoImagens: Record<number, string> = {};
+  for (const cat of categorias) {
+    for (const p of cat.pratos) {
+      if (p.imagem) {
+        pratoImagens[p.id] = p.imagem;
+      }
+    }
+  }
+
   return (
-    <CartProvider settings={settings} upsellBebidas={bebidas}>
+    <CartProvider
+      settings={settings}
+      upsellBebidas={bebidas}
+      pratoImagens={pratoImagens}
+    >
       <div className="min-h-screen bg-[#faf6f0]">
         {/* Hero Section Natalina */}
         <HeroSection isOpenNow={isOpenNow} />

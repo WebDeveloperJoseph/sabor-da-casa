@@ -34,7 +34,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { getPublicPizzaImage } from "@/lib/publicImages";
-import { GiftBoxIllustration, PizzaSliceIcon } from "./FestiveDecorations";
+import {
+  GiftBoxIllustration,
+  PizzaSliceIcon,
+  SodaCupIcon,
+} from "./FestiveDecorations";
 
 const CIDADES_ENTREGA = {
   nova_floresta_pb: { nome: "Nova Floresta - PB", taxa: 2 },
@@ -125,6 +129,7 @@ export function CartDialog() {
     clear,
     settings,
     upsellBebidas,
+    pratoImagens,
     lastAddTick,
   } = useCart();
   const [open, setOpen] = useState(false);
@@ -676,8 +681,13 @@ Obrigado!`,
                         `${item.pratoId}-${item.tamanho || ""}-${index}`;
                       const thumbSrc =
                         item.imagem ||
+                        pratoImagens[item.pratoId] ||
                         getPublicPizzaImage(item.nome) ||
-                        "/img/pizzas/placeholder-pizza.svg";
+                        null;
+                      const ehBebida =
+                        /coca|guaran|fanta|sprite|pepsi|suco|agua|água|refri|lata|litro|2l|1l|600ml|bebida/i.test(
+                          item.nome,
+                        );
                       const fatiasLabel =
                         item.tamanho === "P"
                           ? "4 fatias"
@@ -693,18 +703,23 @@ Obrigado!`,
                           className="rounded-2xl border border-[#eadac3] bg-white p-3 shadow-[0_4px_14px_rgba(78,36,16,0.06)]"
                         >
                           <div className="flex items-start gap-3">
-                            {/* Miniatura da pizza */}
-                            <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-[#f0e3cf] bg-[#fff5e6]">
-                              <img
-                                src={thumbSrc}
-                                alt={item.nome}
-                                className={`h-full w-full ${
-                                  thumbSrc ===
-                                  "/img/pizzas/placeholder-pizza.svg"
-                                    ? "object-contain p-2"
-                                    : "object-cover"
-                                }`}
-                              />
+                            {/* Miniatura do item */}
+                            <div className="relative grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-xl border border-[#f0e3cf] bg-[#fff5e6]">
+                              {thumbSrc ? (
+                                <img
+                                  src={thumbSrc}
+                                  alt={item.nome}
+                                  className="h-full w-full object-cover"
+                                />
+                              ) : ehBebida ? (
+                                <SodaCupIcon className="h-10 w-10" />
+                              ) : (
+                                <img
+                                  src="/img/pizzas/placeholder-pizza.svg"
+                                  alt={item.nome}
+                                  className="h-full w-full object-contain p-2"
+                                />
+                              )}
                             </div>
 
                             {/* Nome, detalhes e preço */}
@@ -869,6 +884,7 @@ Obrigado!`,
                           pratoId: sugestaoUpsell.id,
                           nome: sugestaoUpsell.nome,
                           preco: sugestaoUpsell.preco,
+                          imagem: sugestaoUpsell.imagem ?? null,
                         },
                         1,
                       );

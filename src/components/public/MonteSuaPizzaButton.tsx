@@ -29,7 +29,12 @@ type Prato = {
 type Props = {
   pizzas: Prato[];
   bordasExtras: Array<{ id: number; nome: string; preco: number }>;
-  bebidas: Array<{ id: number; nome: string; preco: number }>;
+  bebidas: Array<{
+    id: number;
+    nome: string;
+    preco: number;
+    imagem?: string | null;
+  }>;
 };
 
 export function MonteSuaPizzaButton({ pizzas, bordasExtras, bebidas }: Props) {
