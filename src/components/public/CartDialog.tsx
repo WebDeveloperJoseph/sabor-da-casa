@@ -68,6 +68,7 @@ export function CartDialog() {
   const [nascimento, setNascimento] = useState(""); // formato YYYY-MM-DD
   const [checandoCliente, setChecandoCliente] = useState(false);
   const [clienteId, setClienteId] = useState<number | null>(null);
+  const [isGoogleLoggedIn, setIsGoogleLoggedIn] = useState(false);
   const [cartPulse, setCartPulse] = useState(false);
 
   const handleFormFocus = (event: React.FocusEvent<HTMLDivElement>) => {
@@ -83,7 +84,7 @@ export function CartDialog() {
     }
 
     window.setTimeout(() => {
-      target.scrollIntoView({ behavior: "smooth", block: "center" });
+      target.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }, 120);
   };
 
@@ -93,6 +94,50 @@ export function CartDialog() {
     const timer = window.setTimeout(() => setCartPulse(false), 280);
     return () => window.clearTimeout(timer);
   }, [lastAddTick]);
+
+  // Preenche automaticamente dados do cliente conectado via Google
+  useEffect(() => {
+    if (!open) return;
+    let ativo = true;
+    fetch("/api/cliente/me")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!ativo || !data?.authenticated) return;
+        setIsGoogleLoggedIn(true);
+        const nomeConta = data.cliente?.nome || data.user?.nome || "";
+        const emailConta = data.cliente?.email || data.user?.email || "";
+        const foneConta = data.cliente?.telefone || "";
+        const enderecoConta = data.cliente?.endereco || "";
+        const cidadeConta = String(data.cliente?.cidade || "").toLowerCase();
+
+        if (data.cliente?.id) {
+          setClienteId((prev) => prev ?? data.cliente.id);
+        }
+        if (nomeConta) {
+          setNome((prev) => (prev.trim() ? prev : nomeConta));
+        }
+        if (emailConta) {
+          setEmail((prev) => (prev.trim() ? prev : emailConta));
+        }
+        if (foneConta) {
+          setTelefone((prev) => (prev.trim() ? prev : foneConta));
+        }
+        if (enderecoConta) {
+          setEndereco((prev) => (prev.trim() ? prev : enderecoConta));
+        }
+        if (cidadeConta.includes("nova floresta")) {
+          setCidadeEntrega((prev) => prev || "nova_floresta_pb");
+        } else if (cidadeConta.includes("jaçan") || cidadeConta.includes("jacan")) {
+          setCidadeEntrega((prev) => prev || "jacana_rn");
+        }
+      })
+      .catch(() => {
+        // Segue silenciosamente como visitante
+      });
+    return () => {
+      ativo = false;
+    };
+  }, [open]);
 
   const taxaEntregaCidade = cidadeEntrega
     ? CIDADES_ENTREGA[cidadeEntrega].taxa
@@ -105,7 +150,7 @@ export function CartDialog() {
   // link do WhatsApp com mensagem pré-preenchida (quando tivermos o último pedido)
   const waLink = lastOrder
     ? `https://wa.me/5583996444542?text=${encodeURIComponent(
-        `Olá, acabei de fazer o pedido ${lastOrder.dailyNumber ? `(nº do dia) #${lastOrder.dailyNumber}` : `#${lastOrder.id}`} no Sabor da Casa.
+        `Olá, acabei de fazer um pedido no Sabor da Casa.
 Nome: ${lastOrder.nome}
 Telefone: ${lastOrder.telefone || "-"}
 Itens: ${lastOrder.itens}
@@ -134,7 +179,7 @@ Obrigado!`,
         }>;
         const exato = typed.find((c) => c.telefone === fone) || typed[0];
         if (exato) {
-          if (exato.id) setClienteId(exato.id);
+          if (exato.id && !isGoogleLoggedIn) setClienteId(exato.id);
           if (exato.nome && !nomeCliente) setNome(exato.nome);
           if (exato.email && !email) setEmail(exato.email);
           if (exato.endereco && !endereco) setEndereco(exato.endereco);
@@ -355,11 +400,7 @@ Obrigado!`,
         itens: itensResumo,
       });
 
-      const exibicao = body.dailyNumber
-        ? `${body.dailyNumber} (hoje)`
-        : body.id;
-
-      toast.success(`Pedido ${exibicao} recebido!`);
+      toast.success("Pedido recebido com sucesso!");
       // limpar carrinho e campos do formulário
       clear();
       setOpen(false);
@@ -438,7 +479,7 @@ Obrigado!`,
                 Meu pedido
               </DialogTitle>
               <p className="text-left text-sm font-medium text-[#6f6461]">
-                Confira seus itens e finalize com seguranca.
+                Confira seus itens e finalize com segurança.
               </p>
             </DialogHeader>
 
@@ -450,8 +491,10 @@ Obrigado!`,
                     Seu carrinho está vazio.
                   </p>
                 ) : (
-                  items.map((item) => {
-                    const chave = `${item.pratoId}-${item.tamanho || ""}-${item.observacoes || ""}`;
+                  items.map((item, index) => {
+                    const chave =
+                      item.uid ||
+                      `${item.pratoId}-${item.tamanho || ""}-${index}`;
                     return (
                       <div
                         key={chave}
@@ -491,6 +534,7 @@ Obrigado!`,
                                   item.quantidade - 1,
                                   item.tamanho,
                                   item.observacoes,
+                                  item.uid,
                                 )
                               }
                             >
@@ -509,6 +553,7 @@ Obrigado!`,
                                   item.quantidade + 1,
                                   item.tamanho,
                                   item.observacoes,
+                                  item.uid,
                                 )
                               }
                             >
@@ -523,6 +568,7 @@ Obrigado!`,
                                   item.pratoId,
                                   item.tamanho,
                                   item.observacoes,
+                                  item.uid,
                                 )
                               }
                             >
@@ -541,6 +587,7 @@ Obrigado!`,
                                 e.target.value,
                                 item.tamanho,
                                 item.observacoes,
+                                item.uid,
                               )
                             }
                             className="min-h-10 w-full max-h-24 resize-none overflow-y-auto rounded-xl border-[#ead7bd] text-xs field-sizing-fixed sm:min-h-12 sm:text-sm md:min-h-16"
@@ -641,9 +688,16 @@ Obrigado!`,
                       }}
                       onBlur={checkAndPrefillByPhone}
                       placeholder="(DDD) 9 9999-9999"
-                      disabled={loading || checandoCliente}
+                      type="tel"
+                      inputMode="tel"
+                      disabled={loading}
                       className="text-sm"
                     />
+                    {checandoCliente && (
+                      <p className="mt-1 text-[11px] text-[#8a7568]">
+                        Buscando cadastro pelo telefone...
+                      </p>
+                    )}
                   </div>
                   <div>
                     <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">
