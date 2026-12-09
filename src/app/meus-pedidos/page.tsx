@@ -707,6 +707,24 @@ export default function MeusPedidosPage() {
                 </span>
               </button>
 
+              <p className="mx-auto mt-2.5 max-w-xs text-[11px] leading-4 text-[#8c7a70]">
+                Ao continuar, você concorda com nossos{" "}
+                <Link
+                  href="/termos"
+                  className="font-semibold text-[#9e141b] underline-offset-2 hover:underline"
+                >
+                  Termos de Serviço
+                </Link>{" "}
+                e{" "}
+                <Link
+                  href="/privacidade"
+                  className="font-semibold text-[#9e141b] underline-offset-2 hover:underline"
+                >
+                  Política de Privacidade
+                </Link>
+                .
+              </p>
+
               {/* Divisor para consulta rápida sem login */}
               <div className="my-5 flex items-center gap-3">
                 <div className="h-px flex-1 bg-[#ede2d2]" />
