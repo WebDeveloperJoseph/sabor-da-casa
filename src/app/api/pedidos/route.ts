@@ -2,6 +2,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
+import {
+  getClienteLogado,
+  vincularOuCriarClienteParaUsuario,
+} from "@/lib/clienteAuth";
 import { z } from "zod";
 
 // Schema de validação para criar pedido
@@ -198,6 +202,33 @@ export async function POST(request: NextRequest) {
 
     const enderecoCompleto = `${endereco} - ${cidade}`;
 
+    // Se o cliente estiver logado via Google, vincula automaticamente o pedido ao cadastro dele
+    let resolvedClienteId: number | undefined =
+      typeof clienteId === "number" ? clienteId : undefined;
+    try {
+      const sessaoCliente = await getClienteLogado(request);
+      if (sessaoCliente?.cliente?.id) {
+        resolvedClienteId = sessaoCliente.cliente.id;
+      }
+      if (sessaoCliente?.user) {
+        const clienteVinculado = await vincularOuCriarClienteParaUsuario({
+          user: sessaoCliente.user,
+          telefone,
+          nome: nomeCliente,
+          endereco,
+          cidade,
+        });
+        if (clienteVinculado?.id) {
+          resolvedClienteId = clienteVinculado.id;
+        }
+      }
+    } catch (authLinkErr) {
+      console.warn(
+        "[POST /api/pedidos] Falha ao vincular cliente autenticado (seguindo normalmente):",
+        authLinkErr,
+      );
+    }
+
     // Criar pedido com itens e atribuir dailyNumber de forma atômica
     // Usamos o timezone 'America/Recife' para calcular a chave do dia (YYYY-MM-DD)
     const dateKey = new Date().toLocaleDateString("en-CA", {
@@ -234,8 +265,8 @@ export async function POST(request: NextRequest) {
           },
         };
 
-        if (typeof clienteId === "number") {
-          data.clienteId = clienteId;
+        if (typeof resolvedClienteId === "number") {
+          data.clienteId = resolvedClienteId;
         }
 
         const created = await tx.pedido.create({
@@ -269,8 +300,8 @@ export async function POST(request: NextRequest) {
           create: itensParaCriar,
         },
       };
-      if (typeof clienteId === "number") {
-        fallbackData.clienteId = clienteId;
+      if (typeof resolvedClienteId === "number") {
+        fallbackData.clienteId = resolvedClienteId;
       }
 
       pedido = await prisma.pedido.create({

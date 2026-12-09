@@ -11,9 +11,18 @@ import { toast } from "sonner"
 interface AvaliarPedidoDialogProps {
   pedidoId: number
   pedidoNumero?: number
+  triggerLabel?: string
+  triggerClassName?: string
+  onSuccess?: () => void
 }
 
-export function AvaliarPedidoDialog({ pedidoId, pedidoNumero }: AvaliarPedidoDialogProps) {
+export function AvaliarPedidoDialog({
+  pedidoId,
+  pedidoNumero,
+  triggerLabel = "Avaliar",
+  triggerClassName,
+  onSuccess,
+}: AvaliarPedidoDialogProps) {
   const [open, setOpen] = useState(false)
   const [estrelas, setEstrelas] = useState(0)
   const [hoverEstrelas, setHoverEstrelas] = useState(0)
@@ -48,6 +57,7 @@ export function AvaliarPedidoDialog({ pedidoId, pedidoNumero }: AvaliarPedidoDia
       setOpen(false)
       setEstrelas(0)
       setComentario("")
+      onSuccess?.()
       router.refresh()
     } catch (error) {
       console.error("Erro ao salvar avaliação:", error)
@@ -61,9 +71,13 @@ export function AvaliarPedidoDialog({ pedidoId, pedidoNumero }: AvaliarPedidoDia
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm" className="gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          className={triggerClassName || "gap-2"}
+        >
           <Star className="h-4 w-4" />
-          Avaliar
+          {triggerLabel}
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
