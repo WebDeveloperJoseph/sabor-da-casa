@@ -6,6 +6,7 @@ import Image from "next/image";
 import { CartProvider } from "@/components/public/CartProvider";
 import { LazyCartDialog } from "@/components/public/LazyCartDialog";
 import { HeroSection } from "@/components/public/HeroSection";
+import { PromoNatalCarousel } from "@/components/public/PromoNatalCarousel";
 import { MonteSuaPizzaButton } from "@/components/public/MonteSuaPizzaButton";
 import { CardapioFiltros } from "@/components/public/CardapioFiltros";
 import { getPublicPizzaImage } from "@/lib/publicImages";
@@ -219,24 +220,27 @@ export default async function Home() {
 
   return (
     <CartProvider settings={settings}>
-      <div className="min-h-screen bg-[#fff7ea]">
-        {/* Hero Section Modernizada */}
+      <div className="min-h-screen bg-[#faf6f0]">
+        {/* Hero Section Natalina */}
         <HeroSection isOpenNow={isOpenNow} />
 
         <div className="mx-auto max-w-6xl px-3 pb-28 sm:px-5 sm:pb-10">
+          {/* Carrossel de Promoções Natalinas */}
+          <PromoNatalCarousel />
+
           {/* Aviso pedidos pausados */}
           {!settings.aceitarPedidos && (
-            <div className="mb-8 rounded-2xl border-2 border-orange-300 bg-linear-to-r from-orange-50 to-red-50 p-6 text-center shadow-lg">
-              <p className="text-lg font-bold text-orange-900">
+            <div className="mb-5 mt-2 rounded-2xl border-2 border-orange-300 bg-linear-to-r from-orange-50 to-red-50 p-5 text-center shadow-lg">
+              <p className="text-base font-bold text-orange-900 sm:text-lg">
                 Estamos temporariamente pausando novos pedidos. Volte em breve!
                 🕒
               </p>
             </div>
           )}
 
-          {/* Botão Monte sua Pizza */}
+          {/* Botão Monte sua Pizza de Natal */}
           {categorias.some((c) => c.pratos && c.pratos.length > 0) && (
-            <div className="mb-5 flex justify-center">
+            <div className="mb-3 mt-1 flex justify-center">
               <MonteSuaPizzaButton
                 pizzas={categorias
                   .flatMap((c) => c.pratos)
@@ -313,7 +317,7 @@ export default async function Home() {
           {/* Avaliações em Destaque */}
 
           {/* Footer */}
-          <footer className="hidden">
+          <footer className="">
             <div className="text-center space-y-6">
               {/* Redes Sociais com ícones */}
               <div className="flex justify-center gap-6">
@@ -373,7 +377,24 @@ export default async function Home() {
                   height={32}
                   className="rounded-full border-2 border-gray-300 group-hover:border-orange-500 transition-all duration-300 group-hover:scale-110"
                 />
-                <span className="text-sm font-medium">@Web_Developer_Ze</span>
+                <div className="flex flex-col">
+                  <span className="text-sm font-medium">@Web_Developer_Ze</span>
+                  <span className="flex items-center gap-1 text-sm font-medium">
+                    <svg
+                      className="h-4 w-4 text-green-500"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.14 4.18 2 2 0 0 1 4.13 2h3a2 2 0 0 1 2 1.72c.12.96.36 1.9.7 2.8a2 2 0 0 1-.45 2.11L8.1 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.9.34 1.84.58 2.8.7a2 2 0 0 1 1.72 2.03z" />
+                    </svg>
+                    (83) 9 9642-7548
+                  </span>
+                </div>
               </a>
             </div>
           </footer>

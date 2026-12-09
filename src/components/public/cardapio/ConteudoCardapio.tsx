@@ -23,7 +23,7 @@ export function ConteudoCardapio({
 }: ConteudoCardapioProps) {
   if (categorias.length === 0) {
     return (
-      <div className="rounded-2xl border border-[#ead7bd] bg-white px-4 py-10 text-center shadow-sm">
+      <div className="rounded-2xl border border-[#eadfd3] bg-white px-4 py-10 text-center shadow-sm">
         <p className="font-semibold text-[#9a0007]">
           Nenhum item encontrado para os filtros selecionados.
         </p>
@@ -35,30 +35,35 @@ export function ConteudoCardapio({
   }
 
   const favoritos = new Set(favoritosIds);
+  let runningCardIndex = 0;
 
-  return categorias.map((categoria) => (
+  return categorias.map((categoria, categoriaIndex) => (
     <section
       key={categoria.id}
       id={`categoria-${categoria.id}`}
       className="scroll-mt-40"
     >
-      {filtro === "todos" && (
-        <h3 className="mb-3 text-xl font-black text-[#3a1b18]">
-          {categoria.nome}
+      {filtro === "todos" && categoriaIndex > 0 && (
+        <h3 className="mb-3 flex items-center gap-2 text-lg font-black text-[#2a1514] sm:text-xl">
+          <span>{categoria.nome}</span>
         </h3>
       )}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {categoria.pratos.map((prato, index) => (
-          <PratoCard
-            key={prato.id}
-            prato={prato}
-            categoria={categoria}
-            bordasExtras={bordasExtras}
-            animationDelay={Math.min(index * 45, 240)}
-            isFavorite={favoritos.has(prato.id)}
-            onToggleFavorite={onToggleFavorito}
-          />
-        ))}
+      <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2 lg:gap-4">
+        {categoria.pratos.map((prato, index) => {
+          const currentCardIndex = runningCardIndex++;
+          return (
+            <PratoCard
+              key={prato.id}
+              prato={prato}
+              categoria={categoria}
+              bordasExtras={bordasExtras}
+              animationDelay={Math.min(index * 45, 240)}
+              cardIndex={currentCardIndex}
+              isFavorite={favoritos.has(prato.id)}
+              onToggleFavorite={onToggleFavorito}
+            />
+          );
+        })}
       </div>
     </section>
   ));

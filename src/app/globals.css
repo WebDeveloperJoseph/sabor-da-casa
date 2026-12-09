@@ -486,6 +486,56 @@
   transform: translateX(500%);
 }
 
+/* --- Tema Natalino / Boas Festas (UI/UX Cardápio) --- */
+.font-festive {
+  font-family: Georgia, "Palatino Linotype", "Book Antiqua", Palatino, serif;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes festive-twinkle {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+}
+
+@keyframes festive-sparkle {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.9) rotate(0deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.15) rotate(12deg);
+  }
+}
+
+.anim-twinkle {
+  animation: festive-twinkle 2.6s ease-in-out infinite;
+}
+
+.anim-twinkle-slow {
+  animation: festive-twinkle 3.4s ease-in-out infinite 0.9s;
+}
+
+.anim-sparkle {
+  animation: festive-sparkle 2.8s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .anim-fade-up,
   .anim-logo-breathe,
@@ -497,7 +547,10 @@
   .anim-qty-up,
   .anim-qty-down,
   .anim-filter-slide-left,
-  .anim-filter-slide-right {
+  .anim-filter-slide-right,
+  .anim-twinkle,
+  .anim-twinkle-slow,
+  .anim-sparkle {
     animation: none !important;
   }
 

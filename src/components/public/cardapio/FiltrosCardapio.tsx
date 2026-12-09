@@ -1,23 +1,29 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ComponentType, SVGProps } from "react";
-import { CakeSlice, CupSoda, Heart, LayoutGrid, Pizza } from "lucide-react";
-
+import Image from "next/image";
 import type { TipoFiltroCardapio } from "../../types/cardapio.type";
-
-type IconeFiltro = ComponentType<SVGProps<SVGSVGElement>>;
+import {
+  CakeSliceIcon,
+  GlossyHeartIcon,
+  PizzaSliceIcon,
+  SodaCupIcon,
+} from "../FestiveDecorations";
 
 export const FILTROS_CARDAPIO: ReadonlyArray<{
   key: TipoFiltroCardapio;
   label: string;
-  Icone: IconeFiltro;
+  destaqueNatal?: boolean;
 }> = [
-  { key: "todos", label: "Cardápio", Icone: LayoutGrid },
-  { key: "favoritos", label: "Favoritos", Icone: Heart },
-  { key: "pizzas", label: "Pizzas", Icone: Pizza },
-  { key: "bebidas", label: "Bebidas", Icone: CupSoda },
-  { key: "sobremesas", label: "Pizzas Doces", Icone: CakeSlice },
+  {
+    key: "todos",
+    label: "Combos Natalinos",
+    destaqueNatal: true,
+  },
+  { key: "pizzas", label: "Pizzas" },
+  { key: "favoritos", label: "Favoritos" },
+  { key: "sobremesas", label: "Sobremesas" },
+  { key: "bebidas", label: "Bebidas" },
 ];
 
 const DELAYS_ANIMACAO = [
@@ -27,6 +33,32 @@ const DELAYS_ANIMACAO = [
   "anim-d-225",
   "anim-d-270",
 ] as const;
+
+function FiltroIcone({ filtroKey }: { filtroKey: TipoFiltroCardapio }) {
+  switch (filtroKey) {
+    case "todos":
+      return (
+        <Image
+          src="/img/natal/arvore-natal.webp"
+          alt=""
+          width={179}
+          height={232}
+          aria-hidden="true"
+          className="h-4 w-auto shrink-0 sm:h-5"
+        />
+      );
+    case "pizzas":
+      return <PizzaSliceIcon className="h-4 w-4 shrink-0 sm:h-5 sm:w-5" />;
+    case "favoritos":
+      return <GlossyHeartIcon className="h-4 w-4 shrink-0 sm:h-4.5 sm:w-4.5" />;
+    case "sobremesas":
+      return <CakeSliceIcon className="h-4.5 w-4.5 shrink-0 sm:h-5 sm:w-5" />;
+    case "bebidas":
+      return <SodaCupIcon className="h-4.5 w-4.5 shrink-0 sm:h-5 sm:w-5" />;
+    default:
+      return null;
+  }
+}
 
 type FiltrosCardapioProps = {
   selecionado: TipoFiltroCardapio;
@@ -79,10 +111,10 @@ export function FiltrosCardapio({
   }
 
   return (
-    <div className="anim-fade-up anim-d-150 mt-5">
+    <div className="anim-fade-up anim-d-150 mt-2.5">
       <div
         ref={containerRef}
-        className={`relative flex gap-3 overflow-x-auto px-1 pb-3 ${slideClass}`}
+        className={`no-scrollbar relative flex gap-2 overflow-x-auto px-1 pb-2.5 pt-2.5 sm:justify-center sm:gap-2.5 ${slideClass}`}
         onAnimationEnd={(event) => {
           if (
             event.target === event.currentTarget &&
@@ -93,7 +125,7 @@ export function FiltrosCardapio({
         }}
         aria-label="Filtros do cardápio"
       >
-        {FILTROS_CARDAPIO.map(({ key, label, Icone }, index) => {
+        {FILTROS_CARDAPIO.map(({ key, label, destaqueNatal }, index) => {
           const ativo = selecionado === key;
 
           return (
@@ -105,21 +137,34 @@ export function FiltrosCardapio({
               type="button"
               onClick={() => selecionarFiltro(key, index)}
               aria-pressed={ativo}
-              className={`anim-fade-up ${DELAYS_ANIMACAO[index] ?? "anim-d-180"} inline-flex min-h-14 shrink-0 items-center gap-2 rounded-2xl border px-4 py-3 text-sm font-black transition duration-200 active:scale-[0.97] ${
+              className={`anim-fade-up ${DELAYS_ANIMACAO[index] ?? "anim-d-180"} relative inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition duration-200 active:scale-[0.97] sm:h-11 sm:px-4 sm:text-sm ${
                 ativo
-                  ? "border-[#c90010] bg-[#c90010] text-white shadow-lg"
-                  : "border-[#ead7bd] bg-white text-[#9a0007] hover:border-[#c90010]"
+                  ? "border-[#9e0c14] bg-linear-to-b from-[#b5111a] to-[#8f0a11] text-white shadow-[0_6px_14px_rgba(143,10,17,0.28)]"
+                  : "border-[#e7ddd2] bg-white text-[#2e1917] shadow-[0_2px_6px_rgba(68,35,20,0.05)] hover:border-[#c9161e] hover:text-[#9e0c14]"
               }`}
             >
-              <Icone className="h-5 w-5" />
+              <FiltroIcone filtroKey={key} />
               <span>{label}</span>
+
+              {destaqueNatal && (
+                <Image
+                  src="/img/natal/estrela-dourada.webp"
+                  alt=""
+                  width={212}
+                  height={204}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -right-2.5 -top-2.5 h-6 w-6 select-none drop-shadow-xs"
+                />
+              )}
             </button>
           );
         })}
       </div>
-      <div className="relative mx-2 h-0.5 rounded-full bg-[#efdccb]">
+
+      {/* Subtle divider rail with active accent bar */}
+      <div className="relative mx-1 h-[2px] overflow-hidden rounded-full bg-[#e9dfd3]">
         <span
-          className={`absolute top-0 h-0.5 w-1/6 rounded-full bg-[#c90010] transition-transform duration-250 underline-pos-${Math.max(0, activeIndex)}`}
+          className={`absolute top-0 h-[2px] w-1/5 rounded-full bg-[#8f796d] transition-transform duration-250 underline-pos-${Math.max(0, activeIndex)}`}
         />
       </div>
     </div>
