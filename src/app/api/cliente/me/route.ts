@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import {
+  aplicarCookiesSessao,
   buscarClientesPorEmail,
   buscarPedidosDoCliente,
   extrairDigitosTelefone,
@@ -42,13 +43,14 @@ export async function GET(request: NextRequest) {
     }
 
     const pedidos = await buscarPedidosDoCliente(sessao.clientes);
-    return NextResponse.json({
+    const response = NextResponse.json({
       authenticated: true,
       user: sessao.user,
       cliente: sessao.cliente,
       pedidos,
       resumo: calcularResumo(pedidos),
     });
+    return aplicarCookiesSessao(response, sessao.cookiesToSet);
   } catch (error) {
     console.error("[GET /api/cliente/me] Erro:", error);
     return NextResponse.json(
@@ -96,13 +98,14 @@ export async function POST(request: NextRequest) {
       todosClientes.length > 0 ? todosClientes : clienteAtualizado,
     );
 
-    return NextResponse.json({
+    const response = NextResponse.json({
       authenticated: true,
       user: sessao.user,
       cliente: clienteAtualizado ?? todosClientes[0] ?? null,
       pedidos,
       resumo: calcularResumo(pedidos),
     });
+    return aplicarCookiesSessao(response, sessao.cookiesToSet);
   } catch (error) {
     console.error("[POST /api/cliente/me] Erro:", error);
     return NextResponse.json(

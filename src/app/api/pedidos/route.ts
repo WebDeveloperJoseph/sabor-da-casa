@@ -3,8 +3,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
 import {
+  aplicarCookiesSessao,
   getClienteLogado,
   vincularOuCriarClienteParaUsuario,
+  type PendingAuthCookie,
 } from "@/lib/clienteAuth";
 import { z } from "zod";
 
@@ -205,8 +207,12 @@ export async function POST(request: NextRequest) {
     // Se o cliente estiver logado via Google, vincula automaticamente o pedido ao cadastro dele
     let resolvedClienteId: number | undefined =
       typeof clienteId === "number" ? clienteId : undefined;
+    let pendingAuthCookies: PendingAuthCookie[] = [];
     try {
       const sessaoCliente = await getClienteLogado(request);
+      if (sessaoCliente?.cookiesToSet?.length) {
+        pendingAuthCookies = sessaoCliente.cookiesToSet;
+      }
       if (sessaoCliente?.cliente?.id) {
         resolvedClienteId = sessaoCliente.cliente.id;
       }
@@ -327,7 +333,8 @@ export async function POST(request: NextRequest) {
     // Log simples para depuração (remova em produção)
     console.log("Pedido criado com sucesso:", responseBody);
 
-    return NextResponse.json(responseBody, { status: 201 });
+    const response = NextResponse.json(responseBody, { status: 201 });
+    return aplicarCookiesSessao(response, pendingAuthCookies);
   } catch (error) {
     console.error("Erro ao criar pedido:", error);
     console.error(

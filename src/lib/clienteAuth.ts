@@ -1,9 +1,36 @@
 import "server-only";
 
-import type { NextRequest } from "next/server";
-import { createServerClient } from "@supabase/ssr";
+import type { NextRequest, NextResponse } from "next/server";
+import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { prisma } from "@/lib/prisma";
 import { getSupabaseEnv, getSupabaseServerSafe } from "@/lib/supabaseServer";
+
+const PERSISTENT_COOKIE_MAX_AGE = 60 * 60 * 24 * 90; // 90 dias
+
+export type PendingAuthCookie = {
+  name: string;
+  value: string;
+  options?: CookieOptions;
+};
+
+export function aplicarCookiesSessao(
+  response: NextResponse,
+  cookiesToSet: PendingAuthCookie[],
+) {
+  for (const { name, value, options } of cookiesToSet) {
+    const isRemoving = value === "" || options?.maxAge === 0;
+    response.cookies.set(name, value, {
+      ...options,
+      path: "/",
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      ...(isRemoving
+        ? { maxAge: 0 }
+        : { maxAge: options?.maxAge ?? PERSISTENT_COOKIE_MAX_AGE }),
+    });
+  }
+  return response;
+}
 
 export type CustomerAuthUser = {
   id: string;
@@ -88,7 +115,10 @@ function montarVariantesTelefone(telefone: string): string[] {
   return Array.from(variantes);
 }
 
-async function getSupabaseClientForRequest(request?: NextRequest) {
+async function getSupabaseClientForRequest(
+  request?: NextRequest,
+  pendingCookies?: PendingAuthCookie[],
+) {
   if (request) {
     const { url, key, valid } = getSupabaseEnv();
     if (!valid || !url || !key) return null;
@@ -97,8 +127,10 @@ async function getSupabaseClientForRequest(request?: NextRequest) {
         getAll() {
           return request.cookies.getAll();
         },
-        setAll() {
-          // Leitura de sessão em Route Handler (sem mutação de cookie)
+        setAll(cookiesToSet) {
+          if (pendingCookies) {
+            pendingCookies.push(...cookiesToSet);
+          }
         },
       },
     });
@@ -136,8 +168,10 @@ export async function getClienteLogado(request?: NextRequest): Promise<{
   user: CustomerAuthUser;
   cliente: SerializedCliente | null;
   clientes: SerializedCliente[];
+  cookiesToSet: PendingAuthCookie[];
 } | null> {
-  const supabase = await getSupabaseClientForRequest(request);
+  const pendingCookies: PendingAuthCookie[] = [];
+  const supabase = await getSupabaseClientForRequest(request, pendingCookies);
   if (!supabase) return null;
 
   const {
@@ -175,6 +209,7 @@ export async function getClienteLogado(request?: NextRequest): Promise<{
     },
     cliente,
     clientes,
+    cookiesToSet: pendingCookies,
   };
 }
 
