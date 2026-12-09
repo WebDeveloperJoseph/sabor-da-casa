@@ -3,6 +3,7 @@ export const revalidate = 300; // 5 minutos
 
 import { prisma } from "@/lib/prisma";
 import Image from "next/image";
+import Link from "next/link";
 import { CartProvider } from "@/components/public/CartProvider";
 import { LazyCartDialog } from "@/components/public/LazyCartDialog";
 import { HeroSection } from "@/components/public/HeroSection";
@@ -219,7 +220,7 @@ export default async function Home() {
   void avaliacoesDestaque;
 
   return (
-    <CartProvider settings={settings}>
+    <CartProvider settings={settings} upsellBebidas={bebidas}>
       <div className="min-h-screen bg-[#faf6f0]">
         {/* Hero Section Natalina */}
         <HeroSection isOpenNow={isOpenNow} />
@@ -364,6 +365,21 @@ export default async function Home() {
               <p className="text-gray-500 text-sm">
                 Desenvolvido com ❤️ e muito sabor
               </p>
+              <div className="flex flex-wrap items-center justify-center gap-3 text-xs font-medium text-gray-500">
+                <Link
+                  href="/privacidade"
+                  className="hover:text-[#9e0c14] hover:underline"
+                >
+                  Política de Privacidade
+                </Link>
+                <span aria-hidden="true">•</span>
+                <Link
+                  href="/termos"
+                  className="hover:text-[#9e0c14] hover:underline"
+                >
+                  Termos de Serviço
+                </Link>
+              </div>
               <a
                 href="https://instagram.com/Web_Developer_Ze"
                 target="_blank"

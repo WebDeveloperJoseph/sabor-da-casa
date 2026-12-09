@@ -16,12 +16,19 @@ export type CartItem = {
   nome: string;
   preco: number;
   quantidade: number;
+  imagem?: string | null;
   observacoes?: string;
   tamanho?: string; // P, M, G (opcional)
   adicionais?: Array<{ nome: string; preco: number }>;
   bordaId?: number;
   bordaNome?: string;
   bordaPreco?: number;
+};
+
+export type UpsellItem = {
+  id: number;
+  nome: string;
+  preco: number;
 };
 
 export type Settings = {
@@ -57,6 +64,7 @@ type CartContextType = {
   subtotal: number;
   total: number;
   settings: Settings;
+  upsellBebidas: UpsellItem[];
   lastAddTick: number;
 };
 
@@ -84,9 +92,11 @@ const matchesCartItem = (
 export function CartProvider({
   children,
   settings,
+  upsellBebidas = [],
 }: {
   children: React.ReactNode;
   settings: Settings;
+  upsellBebidas?: UpsellItem[];
 }) {
   const [items, setItems] = useState<CartItem[]>([]);
   const [lastAddTick, setLastAddTick] = useState(0);
@@ -239,6 +249,7 @@ export function CartProvider({
     subtotal,
     total,
     settings,
+    upsellBebidas,
     lastAddTick,
   };
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;

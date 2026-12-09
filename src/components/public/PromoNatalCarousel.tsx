@@ -3,13 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
-import { GiftBoxIllustration, SnowCapTop } from "./FestiveDecorations";
+import { SnowCapTop } from "./FestiveDecorations";
 
 type PromoSlide = {
   id: string;
   tag: string;
   title: string;
-  showGiftIcon?: boolean;
   subtitle: string;
   ctaLabel: string;
   image: string;
@@ -19,21 +18,20 @@ type PromoSlide = {
 
 const PROMO_SLIDES: PromoSlide[] = [
   {
-    id: "combo-natalino",
-    tag: "COMBO NATALINO & FIM DE ANO",
-    title: "Pizza Grande Especial + Borda Recheada + Guaraná 2L!",
-    showGiftIcon: true,
-    subtitle: "Ganhe uma mini pizza doce natalina de brinde!",
+    id: "especial-natal",
+    tag: "ESPECIAL DE NATAL & FIM DE ANO",
+    title: "Massa Artesanal, Borda Recheada e Pizzas Quentinhas!",
+    subtitle: "Escolha seus sabores favoritos e celebre com a Sabor da Casa.",
     ctaLabel: "Pedir Agora",
     image: "/img/pizzas/calabresa.jpeg",
-    imageAlt: "Pizza grande especial de Natal Sabor da Casa",
+    imageAlt: "Pizza artesanal especial Sabor da Casa",
     actionTarget: "cardapio",
   },
   {
     id: "ceia-em-familia",
-    tag: "ESPECIAL DE BOAS FESTAS",
+    tag: "CEIA EM FAMÍLIA",
     title: "Monte sua Pizza de Natal com até 2 sabores + Borda Recheada!",
-    subtitle: "Massa artesanal quentinha direto do forno para sua ceia.",
+    subtitle: "Tamanhos P, M e G feitos na hora direto do forno.",
     ctaLabel: "Montar Agora",
     image: "/img/pizzas/frango com bacon.jpeg",
     imageAlt: "Pizza artesanal de frango com bacon Sabor da Casa",
@@ -42,7 +40,7 @@ const PROMO_SLIDES: PromoSlide[] = [
   {
     id: "doces-de-natal",
     tag: "SOBREMESAS FESTIVAS",
-    title: "Pizzas Doces Artesanais para adoçar a sua noite de Natal!",
+    title: "Pizzas Doces Artesanais para adoçar a sua noite!",
     subtitle: "Chocolate ao leite, Banana Nevada, 2 Amores e muito mais.",
     ctaLabel: "Ver Sabores",
     image: "/img/pizzas/chocolate ao leite.jpeg",
@@ -236,9 +234,6 @@ export function PromoNatalCarousel() {
 
                     <h2 className="mt-1.5 text-[13px] font-bold leading-snug text-white drop-shadow-xs sm:text-xl sm:leading-tight">
                       {slide.title}
-                      {slide.showGiftIcon && (
-                        <GiftBoxIllustration className="ml-1 inline-block h-4 w-4 -translate-y-0.5 sm:h-5 sm:w-5" />
-                      )}
                     </h2>
 
                     <p className="mt-1 text-[11px] font-medium leading-tight text-[#ffe8d6]/90 sm:mt-1.5 sm:text-sm">

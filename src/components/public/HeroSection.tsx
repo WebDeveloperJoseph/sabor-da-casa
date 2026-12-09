@@ -8,7 +8,6 @@ import {
   MapPin,
   Menu,
   MessageCircle,
-  Package,
   Pizza,
   ShieldCheck,
   ShoppingBag,
@@ -17,7 +16,6 @@ import {
   User,
   X,
 } from "lucide-react";
-import { GiftBoxIllustration } from "./FestiveDecorations";
 
 type Props = {
   isOpenNow: boolean;
@@ -241,9 +239,8 @@ export function HeroSection({ isOpenNow }: Props) {
                     isOpenNow ? "text-[#1b7338]" : "text-[#9a0a10]"
                   }`}
                 >
-                  {isOpenNow
-                    ? "Aberto agora • Boas Festas!"
-                    : "Fechado agora • Boas Festas!"}
+                  {isOpenNow ? "Aberto agora" : "Fechado agora"}
+                  <span className="hidden sm:inline"> • Boas Festas!</span>
                 </p>
                 <p className="truncate text-[11px] font-medium text-[#64554d] sm:text-xs">
                   {isOpenNow ? "Atendemos até 22:00" : "Atendemos às 17:00"}
@@ -291,13 +288,12 @@ export function HeroSection({ isOpenNow }: Props) {
             />
             Pedido Seguro
           </span>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#f2cf88]/55 bg-[#ab1820]/75 px-3 py-1 text-[11px] font-semibold text-[#fff7e2] backdrop-blur-xs sm:px-4 sm:py-1.5 sm:text-xs">
-            <Package
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#f2cf88]/45 bg-[#a6161e]/60 px-3 py-1 text-[11px] font-medium text-[#fff6e5] backdrop-blur-xs sm:px-4 sm:py-1.5 sm:text-xs">
+            <Truck
               className="h-3.5 w-3.5 text-[#f7d58b]"
               strokeWidth={1.9}
             />
-            <span>Frete Grátis nas Festas</span>
-            <GiftBoxIllustration className="h-4 w-4 shrink-0" />
+            <span>Cobramos taxa de entrega</span>
           </span>
         </div>
 

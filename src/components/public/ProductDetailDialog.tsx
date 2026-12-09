@@ -197,6 +197,7 @@ export function ProductDetailDialog({
         pratoId: prato.id,
         nome: prato.nome,
         preco: precoUnitarioFinal,
+        imagem: prato.imagem,
         tamanho: tamanhos.length ? tamanhoSelecionado : undefined,
         observacoes: obs || undefined,
         adicionais: adicionaisSelecionados,
