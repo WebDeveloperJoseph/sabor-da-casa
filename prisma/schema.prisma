@@ -48,6 +48,7 @@ model Prato {
   itensPedido  ItemPedido[]
   ingredientes PratoIngrediente[]
   tamanhos     PratoTamanho[]
+  itensLancamentoFinanceiro LancamentoFinanceiroItem[]
   categoria    Categoria          @relation(fields: [categoriaId], references: [id], onDelete: Cascade)
 
   @@map("pratos")
@@ -150,11 +151,28 @@ model LancamentoFinanceiro {
   createdAt       DateTime @default(now()) @map("created_at")
   updatedAt       DateTime @updatedAt @map("updated_at")
   pedido          Pedido?  @relation(fields: [pedidoId], references: [id], onDelete: Cascade)
+  itens           LancamentoFinanceiroItem[]
 
   @@index([dataCompetencia])
   @@index([tipo, dataCompetencia])
   @@index([categoria])
   @@map("lancamentos_financeiros")
+}
+
+model LancamentoFinanceiroItem {
+  id            Int     @id @default(autoincrement())
+  lancamentoId  Int     @map("lancamento_id")
+  pratoId       Int?    @map("prato_id")
+  nome          String  @db.VarChar(200)
+  tamanho       String? @db.VarChar(10)
+  quantidade    Int
+  valorUnitario Decimal @map("valor_unitario") @db.Decimal(10, 2)
+  lancamento    LancamentoFinanceiro @relation(fields: [lancamentoId], references: [id], onDelete: Cascade)
+  prato         Prato?               @relation(fields: [pratoId], references: [id], onDelete: SetNull)
+
+  @@index([lancamentoId])
+  @@index([pratoId])
+  @@map("lancamentos_financeiros_itens")
 }
 
 model ItemPedido {

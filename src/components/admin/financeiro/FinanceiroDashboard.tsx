@@ -222,7 +222,19 @@ export function FinanceiroDashboard() {
                     <tr key={item.id} className="transition hover:bg-slate-50/70">
                       <td className="whitespace-nowrap px-6 py-4 font-medium text-slate-600">{formatarData(item.dataCompetencia)}</td>
                       <td className="px-4 py-4"><span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-bold ${item.tipo === "entrada" ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}>{item.tipo === "entrada" ? "Entrada" : "Despesa"}</span></td>
-                      <td className="px-4 py-4"><div className="font-bold text-slate-800">{item.descricao}</div><div className="mt-0.5 text-xs text-slate-400">{item.origem === "pedido" ? "Automático" : item.observacoes || "Manual"}</div></td>
+                      <td className="px-4 py-4">
+                        <div className="font-bold text-slate-800">{item.descricao}</div>
+                        <div className="mt-0.5 text-xs text-slate-400">
+                          {item.itens.length > 0
+                            ? item.itens.map((linha) =>
+                                `${linha.quantidade}x ${linha.nome}${linha.tamanho ? ` (${linha.tamanho})` : ""}`,
+                              ).join(", ")
+                            : item.origem === "pedido" ? "Automático" : item.observacoes || "Manual"}
+                        </div>
+                        {item.itens.length > 0 && item.observacoes && (
+                          <div className="mt-0.5 text-xs text-slate-400">{item.observacoes}</div>
+                        )}
+                      </td>
                       <td className="px-4 py-4 text-slate-600">{item.categoria}</td>
                       <td className={`px-4 py-4 text-right font-black ${item.tipo === "entrada" ? "text-emerald-600" : "text-rose-600"}`}>{item.tipo === "entrada" ? "+" : "-"} {moeda.format(item.valor)}</td>
                       <td className="px-6 py-4">

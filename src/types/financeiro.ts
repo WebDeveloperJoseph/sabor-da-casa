@@ -1,6 +1,22 @@
 export type TipoLancamento = "entrada" | "despesa";
 export type OrigemLancamento = "pedido" | "manual";
 
+export type ItemLancamentoFinanceiroDTO = {
+  id: number;
+  pratoId: number | null;
+  nome: string;
+  tamanho: string | null;
+  quantidade: number;
+  valorUnitario: number;
+};
+
+export type ProdutoFinanceiroDTO = {
+  id: number;
+  nome: string;
+  preco: number;
+  tamanhos: Array<{ tamanho: string; preco: number }>;
+};
+
 export type LancamentoFinanceiroDTO = {
   id: number;
   tipo: TipoLancamento;
@@ -11,6 +27,7 @@ export type LancamentoFinanceiroDTO = {
   dataCompetencia: string;
   observacoes: string | null;
   pedidoId: number | null;
+  itens: ItemLancamentoFinanceiroDTO[];
 };
 
 export type ResumoFinanceiro = {

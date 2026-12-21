@@ -96,12 +96,15 @@ export async function exportarFinanceiroPdf(dados: FinanceiroResponse) {
 export function exportarFinanceiroCsv(dados: FinanceiroResponse) {
   const escapar = (valor: string | number | null) => `"${String(valor ?? "").replaceAll('"', '""')}"`;
   const linhas = [
-    ["Data", "Tipo", "Origem", "Descricao", "Categoria", "Valor", "Observacoes"],
+    ["Data", "Tipo", "Origem", "Descricao", "Itens", "Categoria", "Valor", "Observacoes"],
     ...dados.lancamentos.map((item) => [
       item.dataCompetencia,
       item.tipo,
       item.origem,
       item.descricao,
+      item.itens.map((linha) =>
+        `${linha.quantidade}x ${linha.nome}${linha.tamanho ? ` (${linha.tamanho})` : ""} - ${moeda(linha.valorUnitario)}`,
+      ).join(" | "),
       item.categoria,
       item.valor.toFixed(2).replace(".", ","),
       item.observacoes,

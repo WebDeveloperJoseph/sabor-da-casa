@@ -106,6 +106,14 @@ export function serializarLancamento(item: {
   dataCompetencia: Date;
   observacoes: string | null;
   pedidoId: number | null;
+  itens?: Array<{
+    id: number;
+    pratoId: number | null;
+    nome: string;
+    tamanho: string | null;
+    quantidade: number;
+    valorUnitario: { toString(): string } | number;
+  }>;
 }) {
   return {
     id: item.id,
@@ -117,6 +125,14 @@ export function serializarLancamento(item: {
     dataCompetencia: formatarDataIso(item.dataCompetencia),
     observacoes: item.observacoes,
     pedidoId: item.pedidoId,
+    itens: (item.itens ?? []).map((linha) => ({
+      id: linha.id,
+      pratoId: linha.pratoId,
+      nome: linha.nome,
+      tamanho: linha.tamanho,
+      quantidade: linha.quantidade,
+      valorUnitario: Number(linha.valorUnitario),
+    })),
   };
 }
 

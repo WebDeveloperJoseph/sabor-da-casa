@@ -10,15 +10,20 @@ import {
   serializarLancamento,
   sincronizarPedidos,
 } from "@/lib/financeiro";
+import { itensEntradaSchema, prepararItensEntrada } from "@/lib/financeiro-itens";
 import { prisma } from "@/lib/prisma";
 
 const lancamentoSchema = z.object({
   tipo: z.enum(["entrada", "despesa"]),
   descricao: z.string().trim().min(2).max(200),
   categoria: z.string().trim().min(2).max(100),
-  valor: z.preprocess(parseValorLancamento, z.number().positive().max(99_999_999)),
+  valor: z.preprocess(
+    parseValorLancamento,
+    z.number().positive().max(99_999_999),
+  ).optional(),
   dataCompetencia: z.iso.date(),
   observacoes: z.string().trim().max(1000).optional().nullable(),
+  itens: itensEntradaSchema,
 });
 
 function periodoPadrao() {
@@ -97,6 +102,7 @@ export async function GET(request: NextRequest) {
       prisma.lancamentoFinanceiro.findMany({
         where,
         orderBy: [{ dataCompetencia: "desc" }, { id: "desc" }],
+        include: { itens: { orderBy: { id: "asc" } } },
         ...(!exportarTodos ? { skip: (pagina - 1) * porPagina, take: porPagina } : {}),
       }),
       prisma.lancamentoFinanceiro.count({ where }),
@@ -205,13 +211,39 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const { itens, ...dados } = validacao.data;
+    let valor = dados.valor;
+    let itensPreparados: Awaited<ReturnType<typeof prepararItensEntrada>> | null = null;
+
+    if (itens) {
+      if (dados.tipo !== "entrada") {
+        return NextResponse.json(
+          { erro: "Itens só podem ser informados em lançamentos de entrada." },
+          { status: 400 },
+        );
+      }
+      itensPreparados = await prepararItensEntrada(itens);
+      if ("erro" in itensPreparados) {
+        return NextResponse.json({ erro: itensPreparados.erro }, { status: 400 });
+      }
+      valor = itensPreparados.valor;
+    }
+    if (valor == null) {
+      return NextResponse.json({ erro: "Informe o valor do lançamento." }, { status: 400 });
+    }
+
     const lancamento = await prisma.lancamentoFinanceiro.create({
       data: {
-        ...validacao.data,
+        ...dados,
+        valor,
         origem: "manual",
         observacoes: validacao.data.observacoes || null,
         dataCompetencia: dataUtc(validacao.data.dataCompetencia),
+        ...(itensPreparados && "itens" in itensPreparados
+          ? { itens: { create: itensPreparados.itens } }
+          : {}),
       },
+      include: { itens: { orderBy: { id: "asc" } } },
     });
 
     return NextResponse.json(serializarLancamento(lancamento), { status: 201 });

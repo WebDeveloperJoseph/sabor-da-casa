@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertCircle, Loader2 } from "lucide-react";
+import { AlertCircle, Loader2, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,11 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import type { LancamentoFinanceiroDTO, TipoLancamento } from "@/types/financeiro";
+import type {
+  LancamentoFinanceiroDTO,
+  ProdutoFinanceiroDTO,
+  TipoLancamento,
+} from "@/types/financeiro";
 
 const CATEGORIAS_DESPESA = [
   "Ingredientes",
@@ -46,6 +50,15 @@ type Formulario = {
   observacoes: string;
 };
 
+type ItemFormulario = {
+  chave: string;
+  pratoId: number | null;
+  nome: string;
+  tamanho: string;
+  quantidade: string;
+  valorUnitario: string;
+};
+
 function dataHojeIso() {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/Sao_Paulo",
@@ -58,7 +71,7 @@ function dataHojeIso() {
 function categoriaPadrao(tipo: TipoLancamento, categoriaAtual?: string) {
   const categorias = tipo === "entrada" ? CATEGORIAS_ENTRADA : CATEGORIAS_DESPESA;
   if (categoriaAtual && categorias.includes(categoriaAtual)) return categoriaAtual;
-  return tipo === "entrada" ? "Outras entradas" : "Ingredientes";
+  return tipo === "entrada" ? "Vendas" : "Ingredientes";
 }
 
 function parseValorMonetario(valor: string) {
@@ -85,6 +98,50 @@ function formularioInicial(lancamento?: LancamentoFinanceiroDTO | null): Formula
   };
 }
 
+function itensIniciais(lancamento?: LancamentoFinanceiroDTO | null): ItemFormulario[] {
+  if (lancamento?.tipo !== "entrada") return [];
+  if (lancamento.itens.length > 0) {
+    return lancamento.itens.map((item) => ({
+      chave: String(item.id),
+      pratoId: item.pratoId,
+      nome: item.nome,
+      tamanho: item.tamanho ?? "",
+      quantidade: String(item.quantidade),
+      valorUnitario: String(item.valorUnitario).replace(".", ","),
+    }));
+  }
+  return [{
+    chave: `legado-${lancamento.id}`,
+    pratoId: null,
+    nome: lancamento.descricao,
+    tamanho: "",
+    quantidade: "1",
+    valorUnitario: String(lancamento.valor).replace(".", ","),
+  }];
+}
+
+function novaLinha(): ItemFormulario {
+  return {
+    chave: `novo-${Date.now()}-${Math.random()}`,
+    pratoId: null,
+    nome: "",
+    tamanho: "",
+    quantidade: "1",
+    valorUnitario: "",
+  };
+}
+
+function precoDoItem(item: ItemFormulario, cardapio: ProdutoFinanceiroDTO[]) {
+  if (item.pratoId == null) return parseValorMonetario(item.valorUnitario) ?? 0;
+  const prato = cardapio.find((opcao) => opcao.id === item.pratoId);
+  if (!prato) return parseValorMonetario(item.valorUnitario) ?? 0;
+  return item.tamanho
+    ? prato.tamanhos.find((opcao) => opcao.tamanho === item.tamanho)?.preco
+        ?? parseValorMonetario(item.valorUnitario)
+        ?? 0
+    : prato.preco;
+}
+
 type LancamentoDialogProps = {
   aberto: boolean;
   lancamento?: LancamentoFinanceiroDTO | null;
@@ -99,23 +156,87 @@ export function LancamentoDialog({
   onSalvo,
 }: LancamentoDialogProps) {
   const [form, setForm] = useState<Formulario>(() => formularioInicial(lancamento));
+  const [itens, setItens] = useState<ItemFormulario[]>(() => itensIniciais(lancamento));
+  const [cardapio, setCardapio] = useState<ProdutoFinanceiroDTO[]>([]);
+  const [carregandoCardapio, setCarregandoCardapio] = useState(false);
+  const [erroCardapio, setErroCardapio] = useState("");
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState("");
 
   useEffect(() => {
     if (aberto) {
       setForm(formularioInicial(lancamento));
+      setItens(itensIniciais(lancamento));
       setErro("");
     }
   }, [aberto, lancamento]);
+
+  useEffect(() => {
+    if (!aberto) return;
+    let cancelado = false;
+    setCarregandoCardapio(true);
+    setErroCardapio("");
+
+    void fetch("/api/admin/financeiro/cardapio", { cache: "no-store" })
+      .then(async (resposta) => {
+        const corpo = await resposta.json();
+        if (!resposta.ok) {
+          throw new Error(corpo.erro ?? "Não foi possível carregar o cardápio");
+        }
+        return corpo as ProdutoFinanceiroDTO[];
+      })
+      .then((pratos) => {
+        if (!cancelado) setCardapio(pratos);
+      })
+      .catch((error: unknown) => {
+        if (cancelado) return;
+        setErroCardapio(error instanceof Error ? error.message : "Erro ao carregar cardápio");
+      })
+      .finally(() => {
+        if (!cancelado) setCarregandoCardapio(false);
+      });
+
+    return () => {
+      cancelado = true;
+    };
+  }, [aberto]);
 
   function alterarTipo(tipo: TipoLancamento) {
     setForm((atual) => ({
       ...atual,
       tipo,
       categoria: categoriaPadrao(tipo, atual.categoria),
+      descricao: tipo === "entrada" && !atual.descricao ? "Venda avulsa" : atual.descricao,
     }));
+    if (tipo === "entrada" && itens.length === 0) setItens([novaLinha()]);
   }
+
+  function selecionarPrato(chave: string, valor: string) {
+    const prato = cardapio.find((opcao) => String(opcao.id) === valor);
+    setItens((atuais) =>
+      atuais.map((item) =>
+        item.chave === chave
+          ? {
+              ...item,
+              pratoId: prato?.id ?? null,
+              nome: prato?.nome ?? "",
+              tamanho: prato?.tamanhos[0]?.tamanho ?? "",
+              valorUnitario: prato ? String(precoDoItem({
+                ...item,
+                pratoId: prato.id,
+                tamanho: prato.tamanhos[0]?.tamanho ?? "",
+              }, [prato])).replace(".", ",") : "",
+            }
+          : item,
+      ),
+    );
+  }
+
+  const totalItensCentavos = itens.reduce((total, item) => {
+    const quantidade = Number(item.quantidade);
+    if (!Number.isInteger(quantidade) || quantidade < 1) return total;
+    return total + Math.round(precoDoItem(item, cardapio) * 100) * quantidade;
+  }, 0);
 
   async function salvar(event: React.FormEvent) {
     event.preventDefault();
@@ -123,7 +244,9 @@ export function LancamentoDialog({
 
     const descricao = form.descricao.trim();
     const categoria = form.categoria.trim();
-    const valor = parseValorMonetario(form.valor);
+    const valor = form.tipo === "entrada"
+      ? totalItensCentavos / 100
+      : parseValorMonetario(form.valor);
 
     if (descricao.length < 2) {
       setErro("Informe uma descrição com pelo menos 2 caracteres.");
@@ -133,9 +256,35 @@ export function LancamentoDialog({
       setErro("Informe a categoria do lançamento.");
       return;
     }
-    if (valor == null) {
+    if (valor == null || valor <= 0) {
       setErro("Informe um valor válido maior que zero. Ex.: 150,00");
       return;
+    }
+    if (form.tipo === "entrada") {
+      if (itens.length === 0) {
+        setErro("Adicione pelo menos um item à entrada.");
+        return;
+      }
+      for (const item of itens) {
+        const quantidade = Number(item.quantidade);
+        if (!Number.isInteger(quantidade) || quantidade < 1 || quantidade > 999) {
+          setErro("Informe uma quantidade válida para cada item.");
+          return;
+        }
+        if (item.pratoId == null) {
+          if (item.nome.trim().length < 2) {
+            setErro("Informe o nome de cada item personalizado.");
+            return;
+          }
+          if (parseValorMonetario(item.valorUnitario) == null) {
+            setErro(`Informe um valor válido para ${item.nome || "o item personalizado"}.`);
+            return;
+          }
+        } else if (precoDoItem(item, cardapio) <= 0) {
+          setErro("Selecione um tamanho com preço válido para cada prato.");
+          return;
+        }
+      }
     }
     if (!form.dataCompetencia) {
       setErro("Informe a data de competência.");
@@ -158,6 +307,25 @@ export function LancamentoDialog({
           valor,
           dataCompetencia: form.dataCompetencia,
           observacoes: form.observacoes.trim() || null,
+          ...(form.tipo === "entrada"
+            ? {
+                itens: itens.map((item) =>
+                  item.pratoId != null
+                    ? {
+                        origemItem: "cardapio",
+                        pratoId: item.pratoId,
+                        tamanho: item.tamanho || null,
+                        quantidade: Number(item.quantidade),
+                      }
+                    : {
+                        origemItem: "avulso",
+                        nome: item.nome.trim(),
+                        quantidade: Number(item.quantidade),
+                        valorUnitario: parseValorMonetario(item.valorUnitario),
+                      },
+                ),
+              }
+            : {}),
         }),
       });
 
@@ -182,6 +350,8 @@ export function LancamentoDialog({
   }
 
   const categorias = form.tipo === "entrada" ? CATEGORIAS_ENTRADA : CATEGORIAS_DESPESA;
+  const moeda = (valor: number) =>
+    valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
   return (
     <Dialog open={aberto} onOpenChange={onOpenChange}>
@@ -223,6 +393,158 @@ export function LancamentoDialog({
               placeholder={form.tipo === "entrada" ? "Ex.: Recebimento avulso" : "Ex.: Compra semanal de mussarela"}
             />
           </Campo>
+          {form.tipo === "entrada" && (
+            <section className="space-y-4 rounded-2xl border border-emerald-100 bg-emerald-50/50 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="font-bold text-slate-800">Itens da entrada</h3>
+                  <p className="text-xs text-slate-500">
+                    Escolha pratos do cardápio ou informe itens personalizados.
+                  </p>
+                </div>
+                <span className="rounded-full bg-white px-3 py-1 text-sm font-bold text-emerald-700">
+                  Total: {moeda(totalItensCentavos / 100)}
+                </span>
+              </div>
+              {erroCardapio && (
+                <p role="status" className="text-sm text-amber-700">
+                  {erroCardapio} Você ainda pode lançar itens personalizados.
+                </p>
+              )}
+              {carregandoCardapio && (
+                <p className="flex items-center gap-2 text-sm text-slate-500">
+                  <Loader2 className="h-4 w-4 animate-spin" /> Carregando cardápio...
+                </p>
+              )}
+              <div className="space-y-3">
+                {itens.map((item) => {
+                  const prato = cardapio.find((opcao) => opcao.id === item.pratoId);
+                  const quantidade = Number(item.quantidade) || 0;
+                  const subtotal = precoDoItem(item, cardapio) * quantidade;
+                  return (
+                    <div
+                      key={item.chave}
+                      className="grid gap-3 rounded-xl border border-slate-200 bg-white p-3 sm:grid-cols-[minmax(0,1fr)_90px_minmax(110px,0.7fr)_auto]"
+                    >
+                      <div className="space-y-2">
+                        <label className="block space-y-1 text-xs font-semibold text-slate-600">
+                          <span>Produto</span>
+                          <select
+                            value={item.pratoId == null ? "" : String(item.pratoId)}
+                            onChange={(event) => selecionarPrato(item.chave, event.target.value)}
+                            className="h-9 w-full rounded-md border border-slate-200 bg-white px-3 text-sm outline-none focus:ring-2 focus:ring-emerald-500/30"
+                          >
+                            <option value="">Item personalizado</option>
+                            {item.pratoId != null && !prato && (
+                              <option value={item.pratoId}>{item.nome} (inativo)</option>
+                            )}
+                            {cardapio.map((opcao) => (
+                              <option key={opcao.id} value={opcao.id}>
+                                {opcao.nome}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        {item.pratoId == null ? (
+                          <Input
+                            required
+                            maxLength={200}
+                            aria-label="Nome do item personalizado"
+                            value={item.nome}
+                            onChange={(event) => setItens((atuais) => atuais.map((linha) =>
+                              linha.chave === item.chave ? { ...linha, nome: event.target.value } : linha,
+                            ))}
+                            placeholder="Nome do item"
+                          />
+                        ) : prato && prato.tamanhos.length > 0 ? (
+                          <label className="block space-y-1 text-xs font-semibold text-slate-600">
+                            <span>Tamanho</span>
+                            <select
+                              value={item.tamanho}
+                              onChange={(event) => setItens((atuais) => atuais.map((linha) =>
+                                linha.chave === item.chave ? { ...linha, tamanho: event.target.value } : linha,
+                              ))}
+                              className="h-9 w-full rounded-md border border-slate-200 bg-white px-3 text-sm outline-none focus:ring-2 focus:ring-emerald-500/30"
+                            >
+                              {prato.tamanhos.map((tamanho) => (
+                                <option key={tamanho.tamanho} value={tamanho.tamanho}>
+                                  {tamanho.tamanho} — {moeda(tamanho.preco)}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        ) : null}
+                      </div>
+                      <label className="block space-y-1 text-xs font-semibold text-slate-600">
+                        <span>Qtd.</span>
+                        <Input
+                          required
+                          type="number"
+                          min="1"
+                          max="999"
+                          step="1"
+                          value={item.quantidade}
+                          onChange={(event) => setItens((atuais) => atuais.map((linha) =>
+                            linha.chave === item.chave ? { ...linha, quantidade: event.target.value } : linha,
+                          ))}
+                        />
+                      </label>
+                      <div className="space-y-1 text-xs font-semibold text-slate-600">
+                        {item.pratoId == null ? (
+                          <label className="block space-y-1">
+                            <span>Valor unitário</span>
+                            <Input
+                              required
+                              inputMode="decimal"
+                              value={item.valorUnitario}
+                              onChange={(event) => setItens((atuais) => atuais.map((linha) =>
+                                linha.chave === item.chave ? { ...linha, valorUnitario: event.target.value } : linha,
+                              ))}
+                              placeholder="0,00"
+                            />
+                            <span className="block text-xs font-medium text-slate-500">
+                              Subtotal: {moeda(subtotal)}
+                            </span>
+                          </label>
+                        ) : (
+                          <div className="space-y-2 pt-1">
+                            <span className="block">Valor unitário</span>
+                            <span className="block text-sm font-bold text-slate-800">
+                              {moeda(precoDoItem(item, cardapio))}
+                            </span>
+                            <span className="block text-xs text-slate-500">
+                              Subtotal: {moeda(subtotal)}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={`Remover ${item.nome || "item"}`}
+                        title="Remover item"
+                        disabled={itens.length === 1}
+                        onClick={() => setItens((atuais) => atuais.filter((linha) => linha.chave !== item.chave))}
+                        className="mt-5 text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                      >
+                        <Trash2 />
+                      </Button>
+                    </div>
+                  );
+                })}
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setItens((atuais) => [...atuais, novaLinha()])}
+                disabled={itens.length >= 20}
+                className="border-emerald-200 bg-white text-emerald-700 hover:bg-emerald-50"
+              >
+                <Plus /> Adicionar item
+              </Button>
+            </section>
+          )}
           <div className="grid gap-4 sm:grid-cols-2">
             <Campo label="Categoria">
               <Input
@@ -235,16 +557,25 @@ export function LancamentoDialog({
                 {categorias.map((categoria) => <option key={categoria} value={categoria} />)}
               </datalist>
             </Campo>
-            <Campo label="Valor (R$)">
-              <Input
-                required
-                type="text"
-                inputMode="decimal"
-                value={form.valor}
-                onChange={(event) => setForm({ ...form, valor: event.target.value })}
-                placeholder="0,00"
-              />
-            </Campo>
+            {form.tipo === "entrada" ? (
+              <div className="space-y-2 text-sm font-semibold text-slate-700">
+                <span className="block">Valor total (R$)</span>
+                <div className="flex h-9 items-center rounded-md border border-emerald-200 bg-emerald-50 px-3 font-bold text-emerald-800">
+                  {moeda(totalItensCentavos / 100)}
+                </div>
+              </div>
+            ) : (
+              <Campo label="Valor (R$)">
+                <Input
+                  required
+                  type="text"
+                  inputMode="decimal"
+                  value={form.valor}
+                  onChange={(event) => setForm({ ...form, valor: event.target.value })}
+                  placeholder="0,00"
+                />
+              </Campo>
+            )}
           </div>
           <Campo label="Data de competência">
             <Input required type="date" value={form.dataCompetencia} onChange={(event) => setForm({ ...form, dataCompetencia: event.target.value })} />

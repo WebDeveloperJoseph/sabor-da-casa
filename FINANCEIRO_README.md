@@ -31,6 +31,17 @@ financeiro2024
 - ✅ Ticket médio geral
 - ✅ Número de pedidos concluídos
 - ✅ Sessão temporária (não precisa digitar senha a cada refresh)
+- ✅ Lançamentos de entrada com vários itens do cardápio ou itens personalizados, quantidade e total calculado
+
+### Itens em lançamentos de entrada
+
+Ao registrar uma entrada, selecione pratos e tamanhos cadastrados para usar os preços do cardápio, ou informe o nome e o valor unitário de um item avulso. O sistema salva os itens separadamente e calcula o total do lançamento. Despesas continuam sendo informadas por valor único.
+
+O build de produção do Vercel aplica as migrations Prisma pendentes antes de compilar a aplicação. Em outros ambientes, aplique a migration antes de publicar:
+
+```bash
+npx prisma migrate deploy
+```
 
 ### Segurança
 

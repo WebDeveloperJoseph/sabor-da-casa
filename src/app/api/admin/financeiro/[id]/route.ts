@@ -3,15 +3,20 @@ import { z } from "zod";
 
 import { requireFinanceAuth } from "@/lib/auth";
 import { dataUtc, parseValorLancamento, serializarLancamento } from "@/lib/financeiro";
+import { itensEntradaSchema, prepararItensEntrada } from "@/lib/financeiro-itens";
 import { prisma } from "@/lib/prisma";
 
 const lancamentoSchema = z.object({
   tipo: z.enum(["entrada", "despesa"]),
   descricao: z.string().trim().min(2).max(200),
   categoria: z.string().trim().min(2).max(100),
-  valor: z.preprocess(parseValorLancamento, z.number().positive().max(99_999_999)),
+  valor: z.preprocess(
+    parseValorLancamento,
+    z.number().positive().max(99_999_999),
+  ).optional(),
   dataCompetencia: z.iso.date(),
   observacoes: z.string().trim().max(1000).optional().nullable(),
+  itens: itensEntradaSchema,
 });
 
 type RouteParams = { params: Promise<{ id: string }> };
@@ -40,13 +45,46 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ erro: "Revise os dados informados" }, { status: 400 });
     }
 
+    const { itens, ...dados } = validacao.data;
+    let valor = dados.valor;
+    let itensPreparados: Awaited<ReturnType<typeof prepararItensEntrada>> | null = null;
+
+    if (itens) {
+      if (dados.tipo !== "entrada") {
+        return NextResponse.json(
+          { erro: "Itens só podem ser informados em lançamentos de entrada." },
+          { status: 400 },
+        );
+      }
+      itensPreparados = await prepararItensEntrada(itens);
+      if ("erro" in itensPreparados) {
+        return NextResponse.json({ erro: itensPreparados.erro }, { status: 400 });
+      }
+      valor = itensPreparados.valor;
+    }
+    if (valor == null) {
+      return NextResponse.json({ erro: "Informe o valor do lançamento." }, { status: 400 });
+    }
+
     const atualizado = await prisma.lancamentoFinanceiro.update({
       where: { id },
       data: {
-        ...validacao.data,
+        ...dados,
+        valor,
         observacoes: validacao.data.observacoes || null,
         dataCompetencia: dataUtc(validacao.data.dataCompetencia),
+        ...(itensPreparados && "itens" in itensPreparados
+          ? {
+              itens: {
+                deleteMany: {},
+                create: itensPreparados.itens,
+              },
+            }
+          : dados.tipo === "despesa"
+            ? { itens: { deleteMany: {} } }
+            : {}),
       },
+      include: { itens: { orderBy: { id: "asc" } } },
     });
     return NextResponse.json(serializarLancamento(atualizado));
   } catch (error) {
