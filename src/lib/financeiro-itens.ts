@@ -5,6 +5,22 @@ import { parseValorLancamento } from "@/lib/financeiro";
 
 const quantidadeSchema = z.number().int().min(1).max(999);
 
+export function parseTaxaEntregaOpcional(valor: unknown) {
+  if (
+    valor === undefined ||
+    valor === null ||
+    (typeof valor === "string" && valor.trim() === "")
+  ) {
+    return undefined;
+  }
+  return parseValorLancamento(valor);
+}
+
+export const taxaEntregaSchema = z.preprocess(
+  parseTaxaEntregaOpcional,
+  z.number().min(0).max(99_999_999).optional(),
+);
+
 export const itensEntradaSchema = z
   .array(
     z.discriminatedUnion("origemItem", [
@@ -45,6 +61,7 @@ type PreparacaoItens =
 
 export async function prepararItensEntrada(
   itens: ItemEntradaInput[],
+  taxaEntrega = 0,
 ): Promise<PreparacaoItens> {
   const idsPratos = [
     ...new Set(
@@ -107,6 +124,21 @@ export async function prepararItensEntrada(
       tamanho: tamanho?.tamanho ?? null,
       quantidade: item.quantidade,
       valorUnitario: centavosUnitarios / 100,
+    });
+  }
+
+  const centavosTaxa =
+    Number.isFinite(taxaEntrega) && taxaEntrega > 0
+      ? Math.round(taxaEntrega * 100)
+      : 0;
+  if (centavosTaxa >= 1) {
+    totalCentavos += centavosTaxa;
+    itensSalvos.push({
+      pratoId: null,
+      nome: "Taxa de entrega",
+      tamanho: null,
+      quantidade: 1,
+      valorUnitario: centavosTaxa / 100,
     });
   }
 

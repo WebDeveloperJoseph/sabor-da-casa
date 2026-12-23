@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertCircle, Loader2, Plus, Trash2 } from "lucide-react";
+import { AlertCircle, Loader2, Plus, Trash2, Truck } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { ehTaxaEntregaItem } from "@/lib/financeiro-pedido-itens";
 import type {
   LancamentoFinanceiroDTO,
   ProdutoFinanceiroDTO,
@@ -46,6 +47,7 @@ type Formulario = {
   descricao: string;
   categoria: string;
   valor: string;
+  taxaEntrega: string;
   dataCompetencia: string;
   observacoes: string;
 };
@@ -86,13 +88,42 @@ function parseValorMonetario(valor: string) {
   return Math.round(numero * 100) / 100;
 }
 
+function parseValorNaoNegativo(valor: string): number | null {
+  const bruto = valor.trim();
+  if (!bruto) return 0;
+
+  const normalizado = bruto.includes(",")
+    ? bruto.replace(/\./g, "").replace(",", ".")
+    : bruto;
+  const numero = Number(normalizado);
+  if (!Number.isFinite(numero) || numero < 0) return null;
+  return Math.round(numero * 100) / 100;
+}
+
 function formularioInicial(lancamento?: LancamentoFinanceiroDTO | null): Formulario {
   const tipo = lancamento?.tipo ?? "despesa";
+  let taxaEntrega = "";
+
+  if (lancamento?.tipo === "entrada" && lancamento.itens.length > 0) {
+    const itensSemTaxa = lancamento.itens.filter((item) => !ehTaxaEntregaItem(item));
+    const itensTaxa = lancamento.itens.filter((item) => ehTaxaEntregaItem(item));
+    if (itensSemTaxa.length > 0 && itensTaxa.length > 0) {
+      const centavosTaxa = itensTaxa.reduce(
+        (total, item) => total + Math.round(item.valorUnitario * 100) * item.quantidade,
+        0,
+      );
+      if (centavosTaxa > 0) {
+        taxaEntrega = (centavosTaxa / 100).toFixed(2).replace(".", ",");
+      }
+    }
+  }
+
   return {
     tipo,
     descricao: lancamento?.descricao ?? "",
     categoria: categoriaPadrao(tipo, lancamento?.categoria),
     valor: lancamento ? String(lancamento.valor).replace(".", ",") : "",
+    taxaEntrega,
     dataCompetencia: lancamento?.dataCompetencia ?? dataHojeIso(),
     observacoes: lancamento?.observacoes ?? "",
   };
@@ -101,7 +132,9 @@ function formularioInicial(lancamento?: LancamentoFinanceiroDTO | null): Formula
 function itensIniciais(lancamento?: LancamentoFinanceiroDTO | null): ItemFormulario[] {
   if (lancamento?.tipo !== "entrada") return [];
   if (lancamento.itens.length > 0) {
-    return lancamento.itens.map((item) => ({
+    const itensSemTaxa = lancamento.itens.filter((item) => !ehTaxaEntregaItem(item));
+    const fonte = itensSemTaxa.length > 0 ? itensSemTaxa : lancamento.itens;
+    return fonte.map((item) => ({
       chave: String(item.id),
       pratoId: item.pratoId,
       nome: item.nome,
@@ -237,6 +270,9 @@ export function LancamentoDialog({
     if (!Number.isInteger(quantidade) || quantidade < 1) return total;
     return total + Math.round(precoDoItem(item, cardapio) * 100) * quantidade;
   }, 0);
+  const taxaEntregaNumerica = parseValorNaoNegativo(form.taxaEntrega);
+  const taxaEntregaCentavos = Math.round((taxaEntregaNumerica ?? 0) * 100);
+  const totalEntradaCentavos = totalItensCentavos + taxaEntregaCentavos;
 
   async function salvar(event: React.FormEvent) {
     event.preventDefault();
@@ -245,7 +281,7 @@ export function LancamentoDialog({
     const descricao = form.descricao.trim();
     const categoria = form.categoria.trim();
     const valor = form.tipo === "entrada"
-      ? totalItensCentavos / 100
+      ? totalEntradaCentavos / 100
       : parseValorMonetario(form.valor);
 
     if (descricao.length < 2) {
@@ -254,6 +290,10 @@ export function LancamentoDialog({
     }
     if (categoria.length < 2) {
       setErro("Informe a categoria do lançamento.");
+      return;
+    }
+    if (form.tipo === "entrada" && taxaEntregaNumerica === null) {
+      setErro("Informe uma taxa de entrega válida (ou deixe vazio). Ex.: 5,00");
       return;
     }
     if (valor == null || valor <= 0) {
@@ -309,6 +349,7 @@ export function LancamentoDialog({
           observacoes: form.observacoes.trim() || null,
           ...(form.tipo === "entrada"
             ? {
+                taxaEntrega: taxaEntregaNumerica ?? 0,
                 itens: itens.map((item) =>
                   item.pratoId != null
                     ? {
@@ -403,7 +444,7 @@ export function LancamentoDialog({
                   </p>
                 </div>
                 <span className="rounded-full bg-white px-3 py-1 text-sm font-bold text-emerald-700">
-                  Total: {moeda(totalItensCentavos / 100)}
+                  Total: {moeda(totalEntradaCentavos / 100)}
                 </span>
               </div>
               {erroCardapio && (
@@ -543,6 +584,27 @@ export function LancamentoDialog({
               >
                 <Plus /> Adicionar item
               </Button>
+              <div className="rounded-xl border border-orange-200 bg-white p-3">
+                <label className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <span className="flex items-center gap-2 text-xs font-bold text-slate-700">
+                    <Truck className="h-4 w-4 text-orange-500" />
+                    Taxa do entregador / entrega (R$)
+                  </span>
+                  <Input
+                    type="text"
+                    inputMode="decimal"
+                    value={form.taxaEntrega}
+                    onChange={(event) =>
+                      setForm({ ...form, taxaEntrega: event.target.value })
+                    }
+                    placeholder="0,00"
+                    className="sm:w-36"
+                  />
+                </label>
+                <p className="mt-1.5 text-xs text-slate-500">
+                  Opcional — somada ao total da entrada e contabilizada separadamente nas entregas.
+                </p>
+              </div>
             </section>
           )}
           <div className="grid gap-4 sm:grid-cols-2">
@@ -558,11 +620,16 @@ export function LancamentoDialog({
               </datalist>
             </Campo>
             {form.tipo === "entrada" ? (
-              <div className="space-y-2 text-sm font-semibold text-slate-700">
+              <div className="space-y-1.5 text-sm font-semibold text-slate-700">
                 <span className="block">Valor total (R$)</span>
                 <div className="flex h-9 items-center rounded-md border border-emerald-200 bg-emerald-50 px-3 font-bold text-emerald-800">
-                  {moeda(totalItensCentavos / 100)}
+                  {moeda(totalEntradaCentavos / 100)}
                 </div>
+                {taxaEntregaCentavos > 0 && (
+                  <p className="text-xs font-medium text-slate-500">
+                    Itens: {moeda(totalItensCentavos / 100)} + Entrega: {moeda(taxaEntregaCentavos / 100)}
+                  </p>
+                )}
               </div>
             ) : (
               <Campo label="Valor (R$)">

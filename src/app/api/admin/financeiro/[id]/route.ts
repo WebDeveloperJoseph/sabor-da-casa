@@ -8,7 +8,11 @@ import {
   parseValorLancamento,
   serializarLancamento,
 } from "@/lib/financeiro";
-import { itensEntradaSchema, prepararItensEntrada } from "@/lib/financeiro-itens";
+import {
+  itensEntradaSchema,
+  prepararItensEntrada,
+  taxaEntregaSchema,
+} from "@/lib/financeiro-itens";
 import { prisma } from "@/lib/prisma";
 
 const lancamentoSchema = z.object({
@@ -22,6 +26,7 @@ const lancamentoSchema = z.object({
   dataCompetencia: z.iso.date(),
   observacoes: z.string().trim().max(1000).optional().nullable(),
   itens: itensEntradaSchema,
+  taxaEntrega: taxaEntregaSchema,
 });
 
 type RouteParams = { params: Promise<{ id: string }> };
@@ -50,9 +55,16 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ erro: "Revise os dados informados" }, { status: 400 });
     }
 
-    const { itens, ...dados } = validacao.data;
+    const { itens, taxaEntrega, ...dados } = validacao.data;
     let valor = dados.valor;
     let itensPreparados: Awaited<ReturnType<typeof prepararItensEntrada>> | null = null;
+
+    if (taxaEntrega != null && taxaEntrega > 0 && dados.tipo !== "entrada") {
+      return NextResponse.json(
+        { erro: "Taxa de entrega só pode ser informada em lançamentos de entrada." },
+        { status: 400 },
+      );
+    }
 
     if (itens) {
       if (dados.tipo !== "entrada") {
@@ -61,7 +73,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
           { status: 400 },
         );
       }
-      itensPreparados = await prepararItensEntrada(itens);
+      itensPreparados = await prepararItensEntrada(itens, taxaEntrega ?? 0);
       if ("erro" in itensPreparados) {
         return NextResponse.json({ erro: itensPreparados.erro }, { status: 400 });
       }

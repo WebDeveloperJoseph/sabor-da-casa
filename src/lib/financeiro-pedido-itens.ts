@@ -327,6 +327,8 @@ export function agregarItensVendidos(
     valorTotalItens: valorTotalItensCentavos / 100,
     totalTaxaEntrega: totalTaxaEntregaCentavos / 100,
     quantidadeTaxasEntrega,
+    entradasSemItensQuantidade: 0,
+    entradasSemItensValor: 0,
     porTamanho,
     porCategoriaProduto,
     porProduto,

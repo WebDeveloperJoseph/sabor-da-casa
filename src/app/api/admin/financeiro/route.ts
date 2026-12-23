@@ -12,7 +12,11 @@ import {
   serializarLancamento,
   sincronizarPedidos,
 } from "@/lib/financeiro";
-import { itensEntradaSchema, prepararItensEntrada } from "@/lib/financeiro-itens";
+import {
+  itensEntradaSchema,
+  prepararItensEntrada,
+  taxaEntregaSchema,
+} from "@/lib/financeiro-itens";
 import {
   agregarItensVendidos,
   calcularResumoEEvolucao,
@@ -30,6 +34,7 @@ const lancamentoSchema = z.object({
   dataCompetencia: z.iso.date(),
   observacoes: z.string().trim().max(1000).optional().nullable(),
   itens: itensEntradaSchema,
+  taxaEntrega: taxaEntregaSchema,
 });
 
 function periodoPadrao() {
@@ -132,6 +137,7 @@ export async function GET(request: NextRequest) {
       resumoAgrupado,
       despesasAgrupadas,
       itensParaResumo,
+      entradasSemItens,
     ] = await Promise.all([
       obterMetadadosFinanceiro({ forcar: forcarSincronizacao }),
       prisma.lancamentoFinanceiro.findMany({
@@ -175,25 +181,36 @@ export async function GET(request: NextRequest) {
               valorUnitario: true,
             },
           }),
+      tipo === "despesa" || temFiltroItem
+        ? Promise.resolve({ _count: { _all: 0 }, _sum: { valor: null } })
+        : prisma.lancamentoFinanceiro.aggregate({
+            where: { ...where, tipo: "entrada", itens: { none: {} } },
+            _count: { _all: true },
+            _sum: { valor: true },
+          }),
     ]);
 
     const { resumo, evolucao } = calcularResumoEEvolucao(resumoAgrupado);
     const totalLancamentos = resumo.lancamentos;
 
-    const resumoItens = agregarItensVendidos(
-      itensParaResumo.map((linha) => ({
-        lancamentoId: linha.lancamentoId,
-        pratoId: linha.pratoId,
-        nome: linha.nome,
-        tamanho: linha.tamanho,
-        quantidade: linha.quantidade,
-        valorUnitario: linha.valorUnitario,
-        categoriaProduto:
-          linha.pratoId != null
-            ? (metadados.categoriaPorPratoId.get(linha.pratoId) ?? null)
-            : null,
-      })),
-    );
+    const resumoItens = {
+      ...agregarItensVendidos(
+        itensParaResumo.map((linha) => ({
+          lancamentoId: linha.lancamentoId,
+          pratoId: linha.pratoId,
+          nome: linha.nome,
+          tamanho: linha.tamanho,
+          quantidade: linha.quantidade,
+          valorUnitario: linha.valorUnitario,
+          categoriaProduto:
+            linha.pratoId != null
+              ? (metadados.categoriaPorPratoId.get(linha.pratoId) ?? null)
+              : null,
+        })),
+      ),
+      entradasSemItensQuantidade: entradasSemItens._count._all,
+      entradasSemItensValor: Number(entradasSemItens._sum.valor ?? 0),
+    };
 
     return NextResponse.json({
       resumo,
@@ -241,9 +258,16 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { itens, ...dados } = validacao.data;
+    const { itens, taxaEntrega, ...dados } = validacao.data;
     let valor = dados.valor;
     let itensPreparados: Awaited<ReturnType<typeof prepararItensEntrada>> | null = null;
+
+    if (taxaEntrega != null && taxaEntrega > 0 && dados.tipo !== "entrada") {
+      return NextResponse.json(
+        { erro: "Taxa de entrega só pode ser informada em lançamentos de entrada." },
+        { status: 400 },
+      );
+    }
 
     if (itens) {
       if (dados.tipo !== "entrada") {
@@ -252,7 +276,7 @@ export async function POST(request: NextRequest) {
           { status: 400 },
         );
       }
-      itensPreparados = await prepararItensEntrada(itens);
+      itensPreparados = await prepararItensEntrada(itens, taxaEntrega ?? 0);
       if ("erro" in itensPreparados) {
         return NextResponse.json({ erro: itensPreparados.erro }, { status: 400 });
       }

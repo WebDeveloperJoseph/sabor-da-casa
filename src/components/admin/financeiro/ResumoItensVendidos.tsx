@@ -1,7 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, ChevronUp, Layers, Package, Truck } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronUp,
+  Info,
+  Layers,
+  Package,
+  Truck,
+} from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import type { ResumoItensVendidos as ResumoItensVendidosDTO } from "@/types/financeiro";
@@ -70,6 +77,23 @@ export function ResumoItensVendidos({
           )}
         </div>
       </div>
+
+      {resumoItens.entradasSemItensQuantidade > 0 && (
+        <div className="flex items-start gap-2.5 border-b border-slate-100 bg-slate-50/80 px-5 py-3 text-xs text-slate-600 md:px-6">
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
+          <span>
+            <strong className="font-bold text-slate-800">
+              {resumoItens.entradasSemItensQuantidade}{" "}
+              {resumoItens.entradasSemItensQuantidade === 1
+                ? "entrada sem itens detalhados"
+                : "entradas sem itens detalhados"}
+            </strong>{" "}
+            ({moeda.format(resumoItens.entradasSemItensValor)}) — contabilizadas
+            no card <strong className="font-bold text-slate-800">Entradas</strong>,
+            mas fora da contagem por produto/tamanho abaixo.
+          </span>
+        </div>
+      )}
 
       {resumoItens.porProduto.length === 0 ? (
         <div className="px-6 py-12 text-center text-sm text-slate-500">

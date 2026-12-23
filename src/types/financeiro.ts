@@ -79,6 +79,8 @@ export type ResumoItensVendidos = {
   valorTotalItens: number;
   totalTaxaEntrega: number;
   quantidadeTaxasEntrega: number;
+  entradasSemItensQuantidade: number;
+  entradasSemItensValor: number;
   porTamanho: ResumoTamanhoVendido[];
   porCategoriaProduto: ResumoCategoriaProdutoVendida[];
   porProduto: ResumoProdutoVendido[];
