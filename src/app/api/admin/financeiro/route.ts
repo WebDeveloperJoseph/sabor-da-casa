@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -5,12 +6,17 @@ import { requireFinanceAuth } from "@/lib/auth";
 import {
   adicionarDias,
   dataUtc,
-  formatarDataIso,
+  invalidarCacheFinanceiro,
+  obterMetadadosFinanceiro,
   parseValorLancamento,
   serializarLancamento,
   sincronizarPedidos,
 } from "@/lib/financeiro";
 import { itensEntradaSchema, prepararItensEntrada } from "@/lib/financeiro-itens";
+import {
+  agregarItensVendidos,
+  calcularResumoEEvolucao,
+} from "@/lib/financeiro-pedido-itens";
 import { prisma } from "@/lib/prisma";
 
 const lancamentoSchema = z.object({
@@ -45,7 +51,11 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ erro: "Não autorizado" }, { status: 401 });
     }
 
-    await sincronizarPedidos();
+    const sincronizarParam = request.nextUrl.searchParams.get("sincronizar");
+    const forcarSincronizacao = sincronizarParam === "1";
+    if (sincronizarParam !== "0") {
+      await sincronizarPedidos({ forcar: forcarSincronizacao });
+    }
 
     const padrao = periodoPadrao();
     const inicio = request.nextUrl.searchParams.get("inicio") ?? padrao.inicio;
@@ -53,6 +63,10 @@ export async function GET(request: NextRequest) {
     const tipo = request.nextUrl.searchParams.get("tipo") ?? "todos";
     const categoria = request.nextUrl.searchParams.get("categoria") ?? "todas";
     const busca = request.nextUrl.searchParams.get("busca")?.trim() ?? "";
+    const tamanho = request.nextUrl.searchParams.get("tamanho")?.trim() ?? "todos";
+    const itemFiltro = request.nextUrl.searchParams.get("item")?.trim() ?? "";
+    const categoriaProduto =
+      request.nextUrl.searchParams.get("categoriaProduto")?.trim() ?? "todas";
     const exportarTodos = request.nextUrl.searchParams.get("exportar") === "todos";
     const pagina = Math.max(1, Number(request.nextUrl.searchParams.get("pagina")) || 1);
     const porPagina = Math.min(
@@ -73,112 +87,128 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const where = {
+    const itemWhere: Prisma.LancamentoFinanceiroItemWhereInput = {};
+    if (tamanho === "sem_tamanho") {
+      itemWhere.tamanho = null;
+    } else if (tamanho && tamanho !== "todos") {
+      itemWhere.tamanho = { equals: tamanho, mode: "insensitive" };
+    }
+    if (itemFiltro) {
+      itemWhere.nome = { contains: itemFiltro, mode: "insensitive" };
+    }
+    if (categoriaProduto === "sem_categoria") {
+      itemWhere.pratoId = null;
+    } else if (categoriaProduto && categoriaProduto !== "todas") {
+      itemWhere.prato = { is: { categoria: { nome: categoriaProduto } } };
+    }
+    const temFiltroItem = Object.keys(itemWhere).length > 0;
+
+    const where: Prisma.LancamentoFinanceiroWhereInput = {
       dataCompetencia: { gte: dataInicio, lt: dataFimExclusiva },
       ...(tipo === "entrada" || tipo === "despesa" ? { tipo } : {}),
       ...(categoria !== "todas" ? { categoria } : {}),
+      ...(temFiltroItem ? { itens: { some: itemWhere } } : {}),
       ...(busca
         ? {
             OR: [
               { descricao: { contains: busca, mode: "insensitive" as const } },
               { categoria: { contains: busca, mode: "insensitive" as const } },
               { observacoes: { contains: busca, mode: "insensitive" as const } },
+              {
+                itens: {
+                  some: {
+                    nome: { contains: busca, mode: "insensitive" as const },
+                  },
+                },
+              },
             ],
           }
         : {}),
     };
 
     const [
+      metadados,
       lancamentos,
-      totalLancamentos,
-      totalEntradas,
-      totalDespesas,
-      totalPedidos,
-      entradasDePedidos,
-      evolucaoAgrupada,
+      resumoAgrupado,
       despesasAgrupadas,
-      categoriasRegistradas,
-    ] = await prisma.$transaction([
+      itensParaResumo,
+    ] = await Promise.all([
+      obterMetadadosFinanceiro({ forcar: forcarSincronizacao }),
       prisma.lancamentoFinanceiro.findMany({
         where,
         orderBy: [{ dataCompetencia: "desc" }, { id: "desc" }],
-        include: { itens: { orderBy: { id: "asc" } } },
-        ...(!exportarTodos ? { skip: (pagina - 1) * porPagina, take: porPagina } : {}),
-      }),
-      prisma.lancamentoFinanceiro.count({ where }),
-      prisma.lancamentoFinanceiro.aggregate({
-        where: { ...where, tipo: "entrada" },
-        _sum: { valor: true },
-      }),
-      prisma.lancamentoFinanceiro.aggregate({
-        where: { ...where, tipo: "despesa" },
-        _sum: { valor: true },
-      }),
-      prisma.lancamentoFinanceiro.count({
-        where: { ...where, origem: "pedido" },
-      }),
-      prisma.lancamentoFinanceiro.aggregate({
-        where: { ...where, tipo: "entrada", origem: "pedido" },
-        _sum: { valor: true },
+        include: {
+          itens: { orderBy: { id: "asc" } },
+        },
+        ...(!exportarTodos
+          ? { skip: (pagina - 1) * porPagina, take: porPagina }
+          : {}),
       }),
       prisma.lancamentoFinanceiro.groupBy({
-        by: ["dataCompetencia", "tipo"],
+        by: ["dataCompetencia", "tipo", "origem"],
         where,
         _sum: { valor: true },
+        _count: { _all: true },
         orderBy: { dataCompetencia: "asc" },
       }),
-      prisma.lancamentoFinanceiro.groupBy({
-        by: ["categoria"],
-        where: { ...where, tipo: "despesa" },
-        _sum: { valor: true },
-        orderBy: { _sum: { valor: "desc" } },
-      }),
-      prisma.lancamentoFinanceiro.findMany({
-        distinct: ["categoria"],
-        select: { categoria: true },
-        orderBy: { categoria: "asc" },
-      }),
+      tipo === "entrada"
+        ? Promise.resolve([])
+        : prisma.lancamentoFinanceiro.groupBy({
+            by: ["categoria"],
+            where: { ...where, tipo: "despesa" },
+            _sum: { valor: true },
+            orderBy: { _sum: { valor: "desc" } },
+          }),
+      tipo === "despesa"
+        ? Promise.resolve([])
+        : prisma.lancamentoFinanceiroItem.findMany({
+            where: {
+              ...itemWhere,
+              lancamento: where,
+            },
+            select: {
+              lancamentoId: true,
+              pratoId: true,
+              nome: true,
+              tamanho: true,
+              quantidade: true,
+              valorUnitario: true,
+            },
+          }),
     ]);
 
-    const porDia = new Map<string, { entradas: number; despesas: number }>();
+    const { resumo, evolucao } = calcularResumoEEvolucao(resumoAgrupado);
+    const totalLancamentos = resumo.lancamentos;
 
-    for (const grupo of evolucaoAgrupada) {
-      const valor = Number(grupo._sum?.valor ?? 0);
-      const data = formatarDataIso(grupo.dataCompetencia);
-      const dia = porDia.get(data) ?? { entradas: 0, despesas: 0 };
-      if (grupo.tipo === "entrada") dia.entradas += valor;
-      if (grupo.tipo === "despesa") dia.despesas += valor;
-      porDia.set(data, dia);
-    }
-
-    const entradas = Number(totalEntradas._sum.valor ?? 0);
-    const despesas = Number(totalDespesas._sum.valor ?? 0);
-    const valorPedidos = Number(entradasDePedidos._sum.valor ?? 0);
-
-    const evolucao = [...porDia.entries()]
-      .sort(([dataA], [dataB]) => dataA.localeCompare(dataB))
-      .map(([data, valores]) => ({
-        data,
-        ...valores,
-        saldo: valores.entradas - valores.despesas,
-      }));
+    const resumoItens = agregarItensVendidos(
+      itensParaResumo.map((linha) => ({
+        lancamentoId: linha.lancamentoId,
+        pratoId: linha.pratoId,
+        nome: linha.nome,
+        tamanho: linha.tamanho,
+        quantidade: linha.quantidade,
+        valorUnitario: linha.valorUnitario,
+        categoriaProduto:
+          linha.pratoId != null
+            ? (metadados.categoriaPorPratoId.get(linha.pratoId) ?? null)
+            : null,
+      })),
+    );
 
     return NextResponse.json({
-      resumo: {
-        entradas,
-        despesas,
-        saldo: entradas - despesas,
-        pedidos: totalPedidos,
-        ticketMedio: totalPedidos > 0 ? valorPedidos / totalPedidos : 0,
-        lancamentos: totalLancamentos,
-      },
-      lancamentos: lancamentos.map(serializarLancamento),
+      resumo,
+      resumoItens,
+      lancamentos: lancamentos.map((lancamento) =>
+        serializarLancamento(lancamento, metadados.categoriaPorPratoId),
+      ),
       evolucao,
       despesasPorCategoria: despesasAgrupadas.map((grupo) => ({
         categoria: grupo.categoria,
         valor: Number(grupo._sum?.valor ?? 0),
       })),
-      categorias: categoriasRegistradas.map((item) => item.categoria),
+      categorias: metadados.categorias,
+      tamanhosDisponiveis: metadados.tamanhosDisponiveis,
+      categoriasProduto: metadados.categoriasProduto,
       periodo: { inicio, fim },
       paginacao: {
         pagina,
@@ -246,6 +276,7 @@ export async function POST(request: NextRequest) {
       include: { itens: { orderBy: { id: "asc" } } },
     });
 
+    invalidarCacheFinanceiro();
     return NextResponse.json(serializarLancamento(lancamento), { status: 201 });
   } catch (error) {
     console.error("Erro ao criar lançamento:", error);

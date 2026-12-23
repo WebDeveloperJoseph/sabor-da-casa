@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowDownRight,
@@ -14,6 +14,7 @@ import {
   Pencil,
   Plus,
   RefreshCw,
+  RotateCcw,
   Search,
   ShoppingBag,
   Trash2,
@@ -26,30 +27,74 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { FinanceiroResponse, LancamentoFinanceiroDTO } from "@/types/financeiro";
 
-import { exportarFinanceiroCsv, exportarFinanceiroPdf } from "./exportar-relatorio";
+import {
+  exportarFinanceiroCsv,
+  exportarFinanceiroPdf,
+  exportarItensFinanceiroCsv,
+} from "./exportar-relatorio";
 import { GraficoCategorias, GraficoEvolucao } from "./GraficosFinanceiros";
 import { LancamentoDialog } from "./LancamentoDialog";
+import { ResumoItensVendidos } from "./ResumoItensVendidos";
 
 type Filtros = {
+  mes: string;
   inicio: string;
   fim: string;
   tipo: string;
   categoria: string;
+  categoriaProduto: string;
+  tamanho: string;
+  item: string;
   busca: string;
 };
+
+function intervaloDoMes(mesIso: string) {
+  const match = mesIso.match(/^(\d{4})-(\d{2})$/);
+  if (!match) return null;
+  const ano = Number(match[1]);
+  const mes = Number(match[2]);
+  if (!Number.isInteger(ano) || !Number.isInteger(mes) || mes < 1 || mes > 12) {
+    return null;
+  }
+  const ultimoDia = new Date(ano, mes, 0).getDate();
+  const mesPad = String(mes).padStart(2, "0");
+  return {
+    inicio: `${ano}-${mesPad}-01`,
+    fim: `${ano}-${mesPad}-${String(ultimoDia).padStart(2, "0")}`,
+  };
+}
 
 function filtrosIniciais(): Filtros {
   const agora = new Date();
   const ano = agora.getFullYear();
   const mes = String(agora.getMonth() + 1).padStart(2, "0");
-  const ultimoDia = new Date(ano, agora.getMonth() + 1, 0).getDate();
+  const mesIso = `${ano}-${mes}`;
+  const intervalo = intervaloDoMes(mesIso)!;
   return {
-    inicio: `${ano}-${mes}-01`,
-    fim: `${ano}-${mes}-${String(ultimoDia).padStart(2, "0")}`,
+    mes: mesIso,
+    inicio: intervalo.inicio,
+    fim: intervalo.fim,
     tipo: "todos",
     categoria: "todas",
+    categoriaProduto: "todas",
+    tamanho: "todos",
+    item: "",
     busca: "",
   };
+}
+
+function criarSearchParams(filtros: Filtros) {
+  const params = new URLSearchParams({
+    inicio: filtros.inicio,
+    fim: filtros.fim,
+    tipo: filtros.tipo,
+    categoria: filtros.categoria,
+    busca: filtros.busca,
+    tamanho: filtros.tamanho,
+    categoriaProduto: filtros.categoriaProduto,
+    item: filtros.item,
+  });
+  return params;
 }
 
 const moeda = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
@@ -63,32 +108,61 @@ export function FinanceiroDashboard() {
   const [dialogAberto, setDialogAberto] = useState(false);
   const [editando, setEditando] = useState<LancamentoFinanceiroDTO | null>(null);
   const [pagina, setPagina] = useState(1);
-  const [atualizacao, setAtualizacao] = useState(0);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const sincronizarProximoRef = useRef(true);
   const porPagina = 25;
 
-  const carregar = useCallback(async () => {
-    setCarregando(true);
-    try {
-      const params = new URLSearchParams(filtrosAplicados);
-      params.set("pagina", String(pagina));
-      params.set("porPagina", String(porPagina));
-      const resposta = await fetch(`/api/admin/financeiro?${params}`, { cache: "no-store" });
-      const corpo = await resposta.json();
-      if (!resposta.ok) throw new Error(corpo.erro ?? "Não foi possível carregar os dados");
-      if (pagina > corpo.paginacao.totalPaginas) {
-        setPagina(corpo.paginacao.totalPaginas);
-        return;
+  const carregar = useCallback(
+    async (opcoes?: { sincronizar?: boolean }) => {
+      abortControllerRef.current?.abort();
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+
+      const deveSincronizar =
+        opcoes?.sincronizar ?? sincronizarProximoRef.current;
+      sincronizarProximoRef.current = false;
+
+      setCarregando(true);
+      try {
+        const params = criarSearchParams(filtrosAplicados);
+        params.set("pagina", String(pagina));
+        params.set("porPagina", String(porPagina));
+        params.set("sincronizar", deveSincronizar ? "1" : "0");
+        const resposta = await fetch(`/api/admin/financeiro?${params}`, {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        const corpo = await resposta.json();
+        if (!resposta.ok) {
+          throw new Error(corpo.erro ?? "Não foi possível carregar os dados");
+        }
+        if (controller.signal.aborted) return;
+        if (pagina > corpo.paginacao.totalPaginas) {
+          setPagina(corpo.paginacao.totalPaginas);
+          return;
+        }
+        setDados(corpo);
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") {
+          return;
+        }
+        toast.error(
+          error instanceof Error ? error.message : "Erro ao carregar financeiro",
+        );
+      } finally {
+        if (!controller.signal.aborted) {
+          setCarregando(false);
+        }
       }
-      setDados(corpo);
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Erro ao carregar financeiro");
-    } finally {
-      setCarregando(false);
-    }
-  }, [filtrosAplicados, pagina, atualizacao]);
+    },
+    [filtrosAplicados, pagina],
+  );
 
   useEffect(() => {
     void carregar();
+    return () => {
+      abortControllerRef.current?.abort();
+    };
   }, [carregar]);
 
   async function excluir(lancamento: LancamentoFinanceiroDTO) {
@@ -98,15 +172,16 @@ export function FinanceiroDashboard() {
       const corpo = await resposta.json();
       if (!resposta.ok) throw new Error(corpo.erro ?? "Não foi possível excluir");
       toast.success("Lançamento excluído");
-      await carregar();
+      await carregar({ sincronizar: true });
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Erro ao excluir");
     }
   }
 
   async function carregarDadosParaExportacao() {
-    const params = new URLSearchParams(filtrosAplicados);
+    const params = criarSearchParams(filtrosAplicados);
     params.set("exportar", "todos");
+    params.set("sincronizar", "0");
     const resposta = await fetch(`/api/admin/financeiro?${params}`, { cache: "no-store" });
     const corpo = await resposta.json();
     if (!resposta.ok) throw new Error(corpo.erro ?? "Não foi possível preparar o relatório");
@@ -137,6 +212,47 @@ export function FinanceiroDashboard() {
     }
   }
 
+  async function gerarCsvPorItem() {
+    setExportando(true);
+    try {
+      exportarItensFinanceiroCsv(await carregarDadosParaExportacao());
+      toast.success("CSV detalhado por item gerado");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível gerar o CSV por item");
+    } finally {
+      setExportando(false);
+    }
+  }
+
+  function aplicarFiltroParcial(parcial: Partial<Filtros>) {
+    sincronizarProximoRef.current = false;
+    setFiltros((atual) => ({ ...atual, ...parcial }));
+    setFiltrosAplicados((atual) => ({ ...atual, ...parcial }));
+    setPagina(1);
+  }
+
+  function limparFiltros() {
+    const limpos = filtrosIniciais();
+    sincronizarProximoRef.current = false;
+    setFiltros(limpos);
+    setFiltrosAplicados(limpos);
+    setPagina(1);
+  }
+
+  const temFiltrosExtrasAtivos =
+    filtros.tipo !== "todos" ||
+    filtros.categoria !== "todas" ||
+    filtros.categoriaProduto !== "todas" ||
+    filtros.tamanho !== "todos" ||
+    filtros.item.trim() !== "" ||
+    filtros.busca.trim() !== "" ||
+    filtrosAplicados.tipo !== "todos" ||
+    filtrosAplicados.categoria !== "todas" ||
+    filtrosAplicados.categoriaProduto !== "todas" ||
+    filtrosAplicados.tamanho !== "todos" ||
+    filtrosAplicados.item.trim() !== "" ||
+    filtrosAplicados.busca.trim() !== "";
+
   return (
     <div className="space-y-6 pb-10">
       <section className="relative overflow-hidden rounded-3xl bg-slate-950 px-6 py-7 text-white shadow-2xl shadow-slate-900/10 md:px-8">
@@ -156,6 +272,9 @@ export function FinanceiroDashboard() {
             <Button variant="outline" onClick={gerarCsv} disabled={!dados || exportando} className="border-white/15 bg-white/5 text-white hover:bg-white/10 hover:text-white">
               <FileSpreadsheet /> Excel/CSV
             </Button>
+            <Button variant="outline" onClick={gerarCsvPorItem} disabled={!dados || exportando} className="border-white/15 bg-white/5 text-white hover:bg-white/10 hover:text-white">
+              <FileSpreadsheet /> CSV por item
+            </Button>
             <Button variant="outline" onClick={gerarPdf} disabled={!dados || exportando} className="border-white/15 bg-white/5 text-white hover:bg-white/10 hover:text-white">
               {exportando ? <Loader2 className="animate-spin" /> : <Download />} PDF
             </Button>
@@ -168,37 +287,165 @@ export function FinanceiroDashboard() {
 
       <section className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm md:p-5">
         <form
-          className="grid gap-3 lg:grid-cols-[1fr_1fr_1fr_1fr_1.4fr_auto]"
-          onSubmit={(event) => { event.preventDefault(); setPagina(1); setFiltrosAplicados(filtros); }}
+          className="space-y-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            sincronizarProximoRef.current = false;
+            setPagina(1);
+            setFiltrosAplicados({ ...filtros });
+          }}
         >
-          <Filtro label="Data inicial"><Input type="date" value={filtros.inicio} onChange={(event) => setFiltros({ ...filtros, inicio: event.target.value })} /></Filtro>
-          <Filtro label="Data final"><Input type="date" value={filtros.fim} onChange={(event) => setFiltros({ ...filtros, fim: event.target.value })} /></Filtro>
-          <Filtro label="Movimento">
-            <select value={filtros.tipo} onChange={(event) => setFiltros({ ...filtros, tipo: event.target.value })} className="h-9 w-full rounded-md border border-slate-200 bg-white px-3 text-sm outline-none focus:ring-2 focus:ring-orange-500/30">
-              <option value="todos">Todos</option><option value="entrada">Entradas</option><option value="despesa">Despesas</option>
-            </select>
-          </Filtro>
-          <Filtro label="Categoria">
-            <select value={filtros.categoria} onChange={(event) => setFiltros({ ...filtros, categoria: event.target.value })} className="h-9 w-full rounded-md border border-slate-200 bg-white px-3 text-sm outline-none focus:ring-2 focus:ring-orange-500/30">
-              <option value="todas">Todas</option>
-              {dados?.categorias.map((categoria) => <option key={categoria} value={categoria}>{categoria}</option>)}
-            </select>
-          </Filtro>
-          <Filtro label="Pesquisar">
-            <div className="relative"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><Input value={filtros.busca} onChange={(event) => setFiltros({ ...filtros, busca: event.target.value })} className="pl-9" placeholder="Descrição, categoria..." /></div>
-          </Filtro>
-          <Button type="submit" className="mt-auto bg-slate-900 hover:bg-slate-800"><CalendarRange /> Aplicar</Button>
+          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-5">
+            <Filtro label="Mês rápido">
+              <Input
+                type="month"
+                value={filtros.mes}
+                onChange={(event) => {
+                  const mes = event.target.value;
+                  const intervalo = intervaloDoMes(mes);
+                  setFiltros((atual) => ({
+                    ...atual,
+                    mes,
+                    ...(intervalo ?? {}),
+                  }));
+                }}
+              />
+            </Filtro>
+            <Filtro label="Data inicial">
+              <Input
+                type="date"
+                value={filtros.inicio}
+                onChange={(event) => {
+                  const inicio = event.target.value;
+                  const mesAtual = filtros.mes ? intervaloDoMes(filtros.mes) : null;
+                  setFiltros((atual) => ({
+                    ...atual,
+                    inicio,
+                    mes: mesAtual && mesAtual.inicio === inicio && mesAtual.fim === atual.fim ? atual.mes : "",
+                  }));
+                }}
+              />
+            </Filtro>
+            <Filtro label="Data final">
+              <Input
+                type="date"
+                value={filtros.fim}
+                onChange={(event) => {
+                  const fim = event.target.value;
+                  const mesAtual = filtros.mes ? intervaloDoMes(filtros.mes) : null;
+                  setFiltros((atual) => ({
+                    ...atual,
+                    fim,
+                    mes: mesAtual && mesAtual.inicio === atual.inicio && mesAtual.fim === fim ? atual.mes : "",
+                  }));
+                }}
+              />
+            </Filtro>
+            <Filtro label="Movimento">
+              <select value={filtros.tipo} onChange={(event) => setFiltros({ ...filtros, tipo: event.target.value })} className="h-9 w-full rounded-md border border-slate-200 bg-white px-3 text-sm outline-none focus:ring-2 focus:ring-orange-500/30">
+                <option value="todos">Todos</option><option value="entrada">Entradas</option><option value="despesa">Despesas</option>
+              </select>
+            </Filtro>
+            <Filtro label="Categoria financeira">
+              <select value={filtros.categoria} onChange={(event) => setFiltros({ ...filtros, categoria: event.target.value })} className="h-9 w-full rounded-md border border-slate-200 bg-white px-3 text-sm outline-none focus:ring-2 focus:ring-orange-500/30">
+                <option value="todas">Todas</option>
+                {dados?.categorias.map((categoria) => <option key={categoria} value={categoria}>{categoria}</option>)}
+              </select>
+            </Filtro>
+          </div>
+
+          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-[1fr_0.8fr_1.2fr_1.2fr_auto]">
+            <Filtro label="Categoria do produto">
+              <select value={filtros.categoriaProduto} onChange={(event) => setFiltros({ ...filtros, categoriaProduto: event.target.value })} className="h-9 w-full rounded-md border border-slate-200 bg-white px-3 text-sm outline-none focus:ring-2 focus:ring-orange-500/30">
+                <option value="todas">Todas</option>
+                {dados?.categoriasProduto.map((categoriaProduto) => (
+                  <option key={categoriaProduto} value={categoriaProduto}>{categoriaProduto}</option>
+                ))}
+                <option value="sem_categoria">Avulso / Outros</option>
+              </select>
+            </Filtro>
+            <Filtro label="Tamanho">
+              <select value={filtros.tamanho} onChange={(event) => setFiltros({ ...filtros, tamanho: event.target.value })} className="h-9 w-full rounded-md border border-slate-200 bg-white px-3 text-sm outline-none focus:ring-2 focus:ring-orange-500/30">
+                <option value="todos">Todos</option>
+                {dados?.tamanhosDisponiveis.map((tamanho) => (
+                  <option key={tamanho} value={tamanho}>{tamanho}</option>
+                ))}
+                <option value="sem_tamanho">Sem tamanho</option>
+              </select>
+            </Filtro>
+            <Filtro label="Produto / Sabor">
+              <Input
+                value={filtros.item}
+                onChange={(event) => setFiltros({ ...filtros, item: event.target.value })}
+                placeholder="Ex.: Calabresa, Coca-Cola..."
+              />
+            </Filtro>
+            <Filtro label="Pesquisar geral">
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <Input value={filtros.busca} onChange={(event) => setFiltros({ ...filtros, busca: event.target.value })} className="pl-9" placeholder="Descrição, cliente, item..." />
+              </div>
+            </Filtro>
+            <div className="mt-auto flex flex-wrap gap-2">
+              <Button
+                type="submit"
+                disabled={carregando}
+                className="min-w-[122px] bg-slate-900 hover:bg-slate-800"
+              >
+                {carregando ? (
+                  <>
+                    <Loader2 className="animate-spin" /> Buscando...
+                  </>
+                ) : (
+                  <>
+                    <CalendarRange /> Aplicar
+                  </>
+                )}
+              </Button>
+              {temFiltrosExtrasAtivos && (
+                <Button type="button" variant="outline" onClick={limparFiltros} title="Limpar filtros">
+                  <RotateCcw /> Limpar
+                </Button>
+              )}
+            </div>
+          </div>
+          {carregando && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="flex items-center gap-2.5 overflow-hidden rounded-xl border border-orange-200 bg-orange-50 px-3.5 py-2 text-xs font-semibold text-orange-800"
+            >
+              <Loader2 className="h-4 w-4 shrink-0 animate-spin text-orange-600" />
+              <span>Buscando movimentações e itens do período selecionado...</span>
+              <span className="ml-auto hidden h-1.5 w-24 overflow-hidden rounded-full bg-orange-200 sm:block">
+                <span className="block h-full w-1/2 animate-pulse rounded-full bg-orange-500" />
+              </span>
+            </div>
+          )}
         </form>
       </section>
 
       {carregando && !dados ? <Carregando /> : dados && (
-        <>
+        <div
+          aria-busy={carregando}
+          className={`space-y-6 transition-opacity duration-200 ${carregando ? "opacity-60" : "opacity-100"}`}
+        >
           <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <Kpi titulo="Entradas" valor={moeda.format(dados.resumo.entradas)} detalhe={`${dados.resumo.pedidos} pedidos registrados`} icone={ArrowUpRight} cor="emerald" />
             <Kpi titulo="Despesas" valor={moeda.format(dados.resumo.despesas)} detalhe="Custos do período" icone={ArrowDownRight} cor="rose" />
             <Kpi titulo="Resultado líquido" valor={moeda.format(dados.resumo.saldo)} detalhe={dados.resumo.saldo >= 0 ? "Saldo positivo" : "Atenção ao caixa"} icone={TrendingUp} cor={dados.resumo.saldo >= 0 ? "blue" : "rose"} />
             <Kpi titulo="Ticket médio" valor={moeda.format(dados.resumo.ticketMedio)} detalhe={`${dados.resumo.lancamentos} movimentações`} icone={ShoppingBag} cor="orange" />
           </section>
+
+          <ResumoItensVendidos
+            resumoItens={dados.resumoItens}
+            tamanhoAtivo={filtrosAplicados.tamanho}
+            categoriaProdutoAtiva={filtrosAplicados.categoriaProduto}
+            itemAtivo={filtrosAplicados.item}
+            onSelecionarTamanho={(tamanho) => aplicarFiltroParcial({ tamanho })}
+            onSelecionarCategoriaProduto={(categoriaProduto) => aplicarFiltroParcial({ categoriaProduto })}
+            onSelecionarItem={(item) => aplicarFiltroParcial({ item })}
+          />
 
           <section className="grid gap-5 xl:grid-cols-[1.7fr_1fr]">
             <Painel titulo="Fluxo financeiro" subtitulo="Entradas e despesas ao longo do período" legenda>
@@ -211,8 +458,18 @@ export function FinanceiroDashboard() {
 
           <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
             <div className="flex flex-col gap-3 border-b border-slate-100 px-5 py-5 sm:flex-row sm:items-center sm:justify-between md:px-6">
-              <div><h2 className="text-lg font-black text-slate-900">Livro-caixa</h2><p className="text-sm text-slate-500">{dados.lancamentos.length} lançamentos encontrados</p></div>
-              <Button variant="outline" size="sm" onClick={carregar} disabled={carregando}><RefreshCw className={carregando ? "animate-spin" : ""} /> Atualizar</Button>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-lg font-black text-slate-900">Livro-caixa</h2>
+                  {carregando && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-orange-50 px-2.5 py-0.5 text-xs font-bold text-orange-700">
+                      <Loader2 className="h-3 w-3 animate-spin" /> Atualizando...
+                    </span>
+                  )}
+                </div>
+                <p className="text-sm text-slate-500">{dados.lancamentos.length} lançamentos encontrados</p>
+              </div>
+              <Button variant="outline" size="sm" onClick={() => void carregar({ sincronizar: true })} disabled={carregando}><RefreshCw className={carregando ? "animate-spin" : ""} /> Atualizar</Button>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[850px] text-left text-sm">
@@ -223,16 +480,47 @@ export function FinanceiroDashboard() {
                       <td className="whitespace-nowrap px-6 py-4 font-medium text-slate-600">{formatarData(item.dataCompetencia)}</td>
                       <td className="px-4 py-4"><span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-bold ${item.tipo === "entrada" ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}>{item.tipo === "entrada" ? "Entrada" : "Despesa"}</span></td>
                       <td className="px-4 py-4">
-                        <div className="font-bold text-slate-800">{item.descricao}</div>
-                        <div className="mt-0.5 text-xs text-slate-400">
-                          {item.itens.length > 0
-                            ? item.itens.map((linha) =>
-                                `${linha.quantidade}x ${linha.nome}${linha.tamanho ? ` (${linha.tamanho})` : ""}`,
-                              ).join(", ")
-                            : item.origem === "pedido" ? "Automático" : item.observacoes || "Manual"}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-bold text-slate-800">{item.descricao}</span>
+                          <span className={`inline-flex rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${item.origem === "pedido" ? "bg-orange-50 text-orange-700" : "bg-slate-100 text-slate-600"}`}>
+                            {item.origem === "pedido" ? "Pedido" : "Manual"}
+                          </span>
                         </div>
+                        {item.itens.length > 0 ? (
+                          <div className="mt-1.5 flex flex-wrap gap-1.5">
+                            {item.itens.map((linha) => {
+                              const subtotalLinha = linha.valorUnitario * linha.quantidade;
+                              return (
+                                <span
+                                  key={linha.id}
+                                  className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs text-slate-700"
+                                >
+                                  <strong className="font-black text-slate-900">{linha.quantidade}x</strong>
+                                  <span>{linha.nome}</span>
+                                  {linha.tamanho && (
+                                    <span className="rounded bg-orange-100 px-1.5 py-0.2 text-[10px] font-black text-orange-700">
+                                      {linha.tamanho}
+                                    </span>
+                                  )}
+                                  {linha.categoriaProduto && (
+                                    <span className="text-[10px] text-slate-400">
+                                      ({linha.categoriaProduto})
+                                    </span>
+                                  )}
+                                  <span className="font-semibold text-emerald-700">
+                                    • {moeda.format(subtotalLinha)}
+                                  </span>
+                                </span>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <div className="mt-0.5 text-xs text-slate-400">
+                            {item.origem === "pedido" ? "Automático" : item.observacoes || "Manual"}
+                          </div>
+                        )}
                         {item.itens.length > 0 && item.observacoes && (
-                          <div className="mt-0.5 text-xs text-slate-400">{item.observacoes}</div>
+                          <div className="mt-1 text-xs text-slate-500">{item.observacoes}</div>
                         )}
                       </td>
                       <td className="px-4 py-4 text-slate-600">{item.categoria}</td>
@@ -284,7 +572,7 @@ export function FinanceiroDashboard() {
               </div>
             )}
           </section>
-        </>
+        </div>
       )}
 
       <LancamentoDialog
@@ -295,6 +583,7 @@ export function FinanceiroDashboard() {
           if (!aberto) setEditando(null);
         }}
         onSalvo={(salvo) => {
+          sincronizarProximoRef.current = true;
           const incluirData = (atual: Filtros): Filtros => ({
             ...atual,
             tipo: "todos",
@@ -305,7 +594,6 @@ export function FinanceiroDashboard() {
           setFiltros(incluirData);
           setFiltrosAplicados(incluirData);
           setPagina(1);
-          setAtualizacao((atual) => atual + 1);
         }}
       />
     </div>

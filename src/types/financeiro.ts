@@ -8,6 +8,7 @@ export type ItemLancamentoFinanceiroDTO = {
   tamanho: string | null;
   quantidade: number;
   valorUnitario: number;
+  categoriaProduto?: string | null;
 };
 
 export type ProdutoFinanceiroDTO = {
@@ -51,12 +52,47 @@ export type TotalPorCategoria = {
   valor: number;
 };
 
+export type ResumoTamanhoVendido = {
+  tamanho: string | null;
+  label: string;
+  quantidade: number;
+  valorTotal: number;
+};
+
+export type ResumoCategoriaProdutoVendida = {
+  categoria: string;
+  quantidade: number;
+  valorTotal: number;
+};
+
+export type ResumoProdutoVendido = {
+  nome: string;
+  tamanho: string | null;
+  categoriaProduto: string;
+  quantidade: number;
+  valorTotal: number;
+  lancamentos: number;
+};
+
+export type ResumoItensVendidos = {
+  totalUnidades: number;
+  valorTotalItens: number;
+  totalTaxaEntrega: number;
+  quantidadeTaxasEntrega: number;
+  porTamanho: ResumoTamanhoVendido[];
+  porCategoriaProduto: ResumoCategoriaProdutoVendida[];
+  porProduto: ResumoProdutoVendido[];
+};
+
 export type FinanceiroResponse = {
   resumo: ResumoFinanceiro;
+  resumoItens: ResumoItensVendidos;
   lancamentos: LancamentoFinanceiroDTO[];
   evolucao: PontoEvolucaoFinanceira[];
   despesasPorCategoria: TotalPorCategoria[];
   categorias: string[];
+  tamanhosDisponiveis: string[];
+  categoriasProduto: string[];
   periodo: { inicio: string; fim: string };
   paginacao: {
     pagina: number;

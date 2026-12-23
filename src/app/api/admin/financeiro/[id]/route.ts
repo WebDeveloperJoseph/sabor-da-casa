@@ -2,7 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
 import { requireFinanceAuth } from "@/lib/auth";
-import { dataUtc, parseValorLancamento, serializarLancamento } from "@/lib/financeiro";
+import {
+  dataUtc,
+  invalidarCacheFinanceiro,
+  parseValorLancamento,
+  serializarLancamento,
+} from "@/lib/financeiro";
 import { itensEntradaSchema, prepararItensEntrada } from "@/lib/financeiro-itens";
 import { prisma } from "@/lib/prisma";
 
@@ -86,6 +91,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
       },
       include: { itens: { orderBy: { id: "asc" } } },
     });
+    invalidarCacheFinanceiro();
     return NextResponse.json(serializarLancamento(atualizado));
   } catch (error) {
     console.error("Erro ao atualizar lançamento:", error);
@@ -113,6 +119,7 @@ export async function DELETE(_: NextRequest, { params }: RouteParams) {
     }
 
     await prisma.lancamentoFinanceiro.delete({ where: { id } });
+    invalidarCacheFinanceiro();
     return NextResponse.json({ sucesso: true });
   } catch (error) {
     console.error("Erro ao excluir lançamento:", error);
